@@ -4,23 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n-title="dl.title">Télécharger le launcher — Draco Retro</title>
-<meta name="description" content="Télécharge le launcher Draco : il installe le jeu déjà configuré, gère tous tes comptes de jeu et se met à jour tout seul.">
+<meta name="description" content="Télécharge le launcher Draco (Windows &amp; Mac) : il installe le jeu déjà configuré, gère tous tes comptes de jeu, inclut le Bot Draco (le bot est autorisé sur Draco) et se met à jour tout seul.">
 <meta name="theme-color" content="#0c0907">
-<link rel="canonical" href="https://reewoox.github.io/draco-retro/telechargement.html">
+<link rel="canonical" href="https://draco-retro.com/telechargement.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Draco Retro">
 <meta property="og:title" content="Télécharger le launcher — Draco Retro">
-<meta property="og:description" content="Télécharge le launcher Draco : il installe le jeu déjà configuré, gère tous tes comptes de jeu et se met à jour tout seul.">
-<meta property="og:url" content="https://reewoox.github.io/draco-retro/telechargement.html">
-<meta property="og:image" content="https://reewoox.github.io/draco-retro/assets/og.jpg">
+<meta property="og:description" content="Télécharge le launcher Draco (Windows &amp; Mac) : il installe le jeu déjà configuré, gère tous tes comptes de jeu, inclut le Bot Draco (le bot est autorisé sur Draco) et se met à jour tout seul.">
+<meta property="og:url" content="https://draco-retro.com/telechargement.html">
+<meta property="og:image" content="https://draco-retro.com/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..500,0..1,0&display=block">
-<link rel="stylesheet" href="assets/site.css?v=92e0d93d54">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/site.css?v=521653ea84">
 </head>
 <body>
 <main class="form-page">
@@ -28,7 +27,7 @@
     <div class="dl-box">
       <div class="eyebrow" data-i18n="dl.eyebrow"></div>
       <h1 style="margin:0" data-i18n="dl.h1"></h1>
-      <p id="dlP" style="color:#d9c8b3;margin:0" data-i18n="dl.p"></p>
+      <p id="dlP" style="color:var(--text);opacity:.85;margin:0" data-i18n="dl.p"></p>
       <div id="dl" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><button class="btn fire big" disabled data-i18n="loading"></button></div>
       <div class="meta" id="meta"></div>
       <h3 id="instTitle" style="font-family:var(--display);color:var(--gold2);margin:10px 0 0" data-i18n="dl.install"></h3>
@@ -37,20 +36,20 @@
       <p id="osSwitch" hidden style="margin:0;color:var(--muted);font-size:14px;gap:8px;align-items:center;flex-wrap:wrap"><span data-i18n="dl.otherOs"></span>
         <button type="button" class="btn small ghost" data-os="win">Windows</button><button type="button" class="btn small ghost" data-os="mac">Mac</button></p>
     </div>
-    <div class="crest"><img src="assets/logo.png" alt="Draco Retro"></div>
+    <div class="crest"><img src="assets/logo.webp" alt="Draco Retro"></div>
   </div>
-  <div class="wrap grid3" style="margin-top:40px">
-    <div class="card"><h3 data-i18n="dl.c1.h"></h3><p id="dlC1" data-i18n="dl.c1.p"></p></div>
-    <div class="card"><h3 data-i18n="dl.c2.h"></h3><p data-i18n="dl.c2.p"></p></div>
-    <div class="card"><h3 data-i18n="dl.c3.h"></h3><p data-i18n="dl.c3.p"></p></div>
-  </div>
-  <div class="wrap" style="margin-top:40px">
-    <div class="dl-box">
+  <div class="wrap" style="margin-top:40px" id="bot">
+    <div class="dl-box bot-box">
       <div class="eyebrow" data-i18n="dl.bot.eyebrow"></div>
-      <h2 style="margin:0" data-i18n="dl.bot.h2"></h2>
-      <p style="color:#d9c8b3;margin:0" data-i18n="dl.bot.p"></p>
+      <h2 style="margin:0;display:flex;align-items:center;gap:10px"><span class="ms" style="font-size:34px;color:var(--gold)">smart_toy</span><span data-i18n="dl.bot.h2"></span></h2>
+      <p style="color:var(--text);opacity:.85;margin:0" data-i18n="dl.bot.p"></p>
+      <ul class="hero-badges" style="margin:0">
+        <li><span class="ms">smart_toy</span><span data-i18n="home.b1"></span></li>
+        <li><span class="ms">balance</span><span data-i18n="home.b2"></span></li>
+        <li><span class="ms">smartphone</span><span data-i18n="feat5.h"></span></li>
+      </ul>
       <div id="dlBot" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-        <a class="btn gold" href="bot/" data-i18n="dl.bot.phone"></a>
+        <a class="btn gold" href="bot/" data-i18n="dl.bot.phone"></a><a class="btn ghost" href="botting.html" data-i18n="dl.bot.more"></a>
       </div>
       <div class="meta" id="botMeta"></div>
       <ol class="steps">
@@ -61,11 +60,17 @@
       <p style="margin:0;color:var(--muted);font-size:14px" data-i18n="dl.bot.note"></p>
     </div>
   </div>
+  <div class="wrap grid3" style="margin-top:40px">
+    <div class="card"><h3 data-i18n="dl.c1.h"></h3><p id="dlC1" data-i18n="dl.c1.p"></p></div>
+    <div class="card"><h3 data-i18n="dl.c2.h"></h3><p data-i18n="dl.c2.p"></p></div>
+    <div class="card"><h3 data-i18n="dl.c3.h"></h3><p data-i18n="dl.c3.p"></p></div>
+  </div>
 </main>
 <script src="assets/i18n.js?v=d90f11ecab"></script>
-<script src="assets/i18n-x.js?v=fb3c393f10"></script>
-<script src="assets/i18n-x2.js?v=fe413aaf1e"></script>
-<script src="assets/site.js?v=43d1dcde55"></script>
+<script src="assets/i18n-x.js?v=945c3fb3a0"></script>
+<script src="assets/i18n-x2.js?v=b316c914f0"></script>
+<script src="assets/i18n-bot.js?v=022bd6ca34"></script>
+<script src="assets/site.js?v=f3fd5a6216"></script>
 <script>
 header('telechargement');
 const size = b => b > 1e9 ? (b / 1e9).toLocaleString(locale(), {maximumFractionDigits: 1}) + ' ' + t('unit.gb') : Math.round(b / 1e6) + ' ' + t('unit.mb');
@@ -86,7 +91,7 @@ function renderSteps() {
 }
 function renderBot() {
   const bot = info && info !== 'error' ? info.bot : null;
-  $('#dlBot').innerHTML = `<a class="btn gold" href="bot/">${esc(t('dl.bot.phone'))}</a>`
+  $('#dlBot').innerHTML = `<a class="btn gold" href="bot/">${esc(t('dl.bot.phone'))}</a><a class="btn ghost" href="botting.html">${esc(t('dl.bot.more'))}</a>`
     + (bot && botHref ? `<a class="btn ghost" href="${esc(botHref)}" download>${esc(t('dl.bot.zip'))}</a>` : '');
   $('#botMeta').innerHTML = bot
     ? [bot.version ? t('dl.version', {v: 'v' + bot.version}) : '', bot.size ? size(bot.size) : '', bot.date ? t('dl.updated', {d: new Date(bot.date).toLocaleDateString(locale())}) : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')

@@ -7,11 +7,11 @@ const fmt = n => (n === null || n === undefined || Number.isNaN(n) ? '–' : Mat
 const clock = t => new Date(t).toLocaleTimeString('fr-FR', {hour12: false});
 const CLASS_NAMES = {1: 'Féca', 2: 'Osamodas', 3: 'Enutrof', 4: 'Sram', 5: 'Xélor', 6: 'Ecaflip', 7: 'Eniripsa', 8: 'Iop', 9: 'Crâ', 10: 'Sadida', 11: 'Sacrieur', 12: 'Pandawa'};
 const CLASS_KEYS = ['feca', 'osamodas', 'enutrof', 'sram', 'xelor', 'ecaflip', 'eniripsa', 'iop', 'cra', 'sadida', 'sacrieur', 'pandawa'];
-const STATUS = {connexion: 'Connexion', chasse: 'Chasse', trajet: 'En route', combat: 'Combat', repos: 'Repos', vente: 'Vente HDV', pause: 'En pause', 'arrêté': 'Arrêté', erreur: 'Erreur'};
+const STATUS = {connexion: 'Connexion', chasse: 'Chasse', trajet: 'En route', combat: 'Combat', repos: 'Repos', vente: 'Vente HDV', pause: 'En pause', 'arrêté': 'Arrêté', erreur: 'Erreur', recolte: 'Récolte', fabrication: 'Fabrication'};
 const statusClass = s => 'st-' + ({'arrêté': 'arrete'}[s] || s || 'connexion');
-const TABS = [['direct', 'live_tv', 'Direct'], ['carte', 'map', 'Carte'], ['combat', 'swords', 'Combat'], ['inventaire', 'backpack', 'Sac'], ['journal', 'receipt_long', 'Journal'], ['bilan', 'monitoring', 'Bilan'], ['reglages', 'tune', 'Réglages']];
+const TABS = [['direct', 'live_tv', 'Direct'], ['carte', 'map', 'Carte'], ['monde', 'public', 'Monde'], ['equipe', 'groups', 'Équipe'], ['combat', 'swords', 'Combat'], ['atelier', 'handyman', 'Atelier'], ['metiers', 'construction', 'Métiers'], ['inventaire', 'backpack', 'Sac'], ['stuffs', 'checkroom', 'Stuffs'], ['equiper', 'shield_person', 'S\'équiper'], ['journal', 'receipt_long', 'Journal'], ['bilan', 'monitoring', 'Bilan'], ['reglages', 'tune', 'Réglages']];
 
-const store = {info: null, bots: new Map(), selected: null, tab: 'direct', maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all'};
+const store = {info: null, bots: new Map(), selected: null, tab: 'direct', liveMode: 'client', maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all', stuffDraft: {}, stuffSlot: 6, stuffSets: null};
 const itemIcon = template => (store.icons[template] ? `../img/items/${store.icons[template]}.webp` : '');
 const kamas = n => `${fmt(n)} k`;
 
@@ -200,7 +200,7 @@ function renderList() {
       <div class="avatar">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}</div>
       <div style="min-width:0">
         <div class="name"><b>${esc(nameOf(b))}</b><span class="pill ${statusClass(st)}">${STATUS[st] || st}</span></div>
-        <div class="line2">${s.level ? `Niv. ${s.level} · ` : ''}${where}${s.maxLife ? ` · ${fmt(s.life)}/${fmt(s.maxLife)} PV` : ''}</div>
+        <div class="line2">${s.level ? `Niv. ${s.level} · ` : ''}${where}${s.maxLife ? ` · ${fmt(s.life)}/${fmt(s.maxLife)} PV` : ''}${s.team?.heroes?.length ? ` · +${s.team.heroes.length} héros` : ''}</div>
         <div class="bar"><i style="width:${lifePct(s.life, s.maxLife)}%"></i></div>
       </div>
     </button>`;
@@ -229,6 +229,7 @@ function renderDetail() {
   el.innerHTML = `<section class="panel hero" id="hero"></section>
     <nav class="panel tabs" id="tabs">${TABS.map(([id, icon, label]) => `<button data-tab="${id}" class="${store.tab === id ? 'on' : ''}"><span class="ms">${icon}</span>${label}<span class="badge" data-badge="${id}" hidden></span></button>`).join('')}</nav>
     <div id="tab"></div>`;
+  $('#tabs .on')?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); // the tab bar scrolls on a phone
   renderTab();
   updateDetail();
 }
@@ -237,14 +238,43 @@ function renderTab() {
   const el = $('#tab');
   store.drawn = {};
   if (store.tab === 'direct') {
+    const b = current(), botKey = b?.meta.key || '';
+    const isClient = store.liveMode !== 'schema';
     el.innerHTML = `<div class="tab grid-2 live">
-      <div class="panel mapbox live-box"><div class="maphead"><b id="live-title">Direct</b><span class="muted" id="live-sub"></span></div>
-        <div id="live-svg" class="live-svg"></div>
-        <div class="live-caption" id="live-caption"></div></div>
+      <div class="panel mapbox live-box" id="live-box">
+        <div class="maphead">
+          <div class="maphead-title">
+            <b id="live-title">Direct</b>
+            <span class="muted" id="live-sub"></span>
+          </div>
+          <div class="maphead-actions">
+            <div class="chips live-modes" id="live-modes">
+              <button class="chip${isClient ? ' on' : ''}" type="button" data-live-mode="client" title="Affichage complet du client PC Draco 1.41.9"><span class="ms" style="font-size:15px;vertical-align:-3px">desktop_windows</span> Client PC</button>
+              <button class="chip${!isClient ? ' on' : ''}" type="button" data-live-mode="schema" title="Schéma tactique des cases et intentions"><span class="ms" style="font-size:15px;vertical-align:-3px">grid_4x4</span> Tactique</button>
+            </div>
+            <button class="btn icon small live-fs-btn" id="live-fs-btn" type="button" data-action="toggle-fullscreen" title="Plein écran (F)" aria-label="Plein écran">
+              <span class="ms">fullscreen</span>
+            </button>
+          </div>
+        </div>
+        <div id="live-client-wrap" class="live-client-wrap"${isClient ? '' : ' hidden'}>
+          ${isClient && botKey ? `<iframe id="live-client" class="live-client" src="/mirror/view.html?bot=${encodeURIComponent(botKey)}" data-bot="${esc(botKey)}" allow="autoplay"></iframe>` : ''}
+        </div>
+        <div id="live-svg" class="live-svg"${isClient ? ' hidden' : ''} title="Double-cliquez pour basculer le plein écran"></div>
+        <div class="live-caption" id="live-caption"></div>
+      </div>
       <div class="tab">
         <div class="panel card"><h3>Ce qu'il pense</h3><div id="live-think" class="think"></div></div>
         <div class="panel card"><h3>En direct <span class="muted" id="feed-meta"></span></h3><div id="live-feed" class="feed2"></div></div>
       </div></div>`;
+    $('#live-modes')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-live-mode]');
+      if (!btn || btn.dataset.liveMode === store.liveMode) return;
+      store.liveMode = btn.dataset.liveMode;
+      renderTab();
+      updateDetail();
+    });
+    updateFullscreenBtn();
   } else if (store.tab === 'carte') {
     el.innerHTML = `<div class="tab grid-2">
       <div class="panel mapbox"><div class="maphead"><b id="map-title">Carte</b><span class="muted" id="map-sub"></span></div><div id="map-svg"></div>
@@ -252,8 +282,14 @@ function renderTab() {
       <div class="tab">
         <div class="panel card"><h3>Groupes sur la carte <span class="muted" id="groups-meta"></span></h3><div class="groups" id="groups"></div></div>
         <div class="panel card"><h3>Trajet <span class="muted" id="route-meta"></span></h3><div class="route" id="route"></div>
-          <svg class="world" id="world" style="margin-top:12px"></svg><p class="hint">Touche une carte pour y envoyer le bot.</p></div>
+          <svg class="world" id="world" style="margin-top:12px"></svg><p class="hint">Touche une carte pour y envoyer le bot. Toute la carte du jeu et la zone de farm : onglet <a href="#" data-tab-go="monde">Monde</a>.</p></div>
       </div></div>`;
+  } else if (store.tab === 'monde') {
+    renderWorld(el);
+  } else if (store.tab === 'atelier') {
+    renderCraft(el);
+  } else if (store.tab === 'equipe') {
+    renderTeamTab(el);
   } else if (store.tab === 'combat') {
     el.innerHTML = `<div class="tab" id="fight-wrap"></div>`;
   } else if (store.tab === 'journal') {
@@ -286,8 +322,50 @@ function renderTab() {
       $('#inv-filters').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === chip));
       updateInventory(current());
     });
-    $('#items').addEventListener('click', e => { const card = e.target.closest('[data-template]'); if (card) toggleKeep(Number(card.dataset.template)); });
+    $('#items').addEventListener('click', e => {
+      const eqBtn = e.target.closest('[data-equip-guid]');
+      if (eqBtn) {
+        e.stopPropagation();
+        const guid = Number(eqBtn.dataset.equipGuid);
+        const b = current();
+        if (!b?.meta.running) return toast('Le bot doit tourner pour changer d\'équipement.', true);
+        api(`/api/bots/${encodeURIComponent(b.meta.key)}/equip`, {method: 'POST', body: {action: 'equip', guid}})
+          .then(() => toast('Équipement demandé.'))
+          .catch(x => toast(x.message, true));
+        return;
+      }
+      const card = e.target.closest('[data-template]');
+      if (card) toggleKeep(Number(card.dataset.template));
+    });
+    $('#char').addEventListener('click', e => {
+      const unequipBtn = e.target.closest('[data-gear-action="unequip"]');
+      const slotEl = e.target.closest('[data-gear-slot]');
+      if (!slotEl) return;
+      const slot = Number(slotEl.dataset.gearSlot);
+      const guid = Number(slotEl.dataset.guid);
+      const locked = slotEl.dataset.locked === '1';
+      const b = current();
+      if (!b?.meta.running) return toast('Le bot doit tourner pour changer d\'équipement.', true);
+      if (unequipBtn) {
+        e.stopPropagation();
+        api(`/api/bots/${encodeURIComponent(b.meta.key)}/equip`, {method: 'POST', body: {action: 'unequip', guid}})
+          .then(() => toast('Objet déséquipé.'))
+          .catch(x => toast(x.message, true));
+        return;
+      }
+      if (slotEl.classList.contains('on')) {
+        api(`/api/bots/${encodeURIComponent(b.meta.key)}/equip`, {method: 'POST', body: {action: 'lock', slot, locked: !locked}})
+          .then(() => toast(`Emplacement ${SLOT_LABELS[slot] || slot} ${!locked ? 'verrouillé' : 'déverrouillé'}.`))
+          .catch(x => toast(x.message, true));
+      }
+    });
     updateInventory(current());
+  } else if (store.tab === 'metiers') {
+    renderJobs(el);
+  } else if (store.tab === 'stuffs') {
+    renderStuffs(el);
+  } else if (store.tab === 'equiper') {
+    renderEquipTab(el);
   } else if (store.tab === 'reglages') {
     renderSettings(el);
   }
@@ -304,16 +382,19 @@ function updateInventory(b) {
   $('#inv-meta').textContent = `${items.length} objet(s) · ${items.filter(it => it.sell).length} à vendre · ~${kamas(value)}`;
   const pick = {all: () => true, sell: it => it.sell, equip: it => it.pos !== -1, heal: it => it.heal > 0, keep: it => it.keep}[store.invFilter] || (() => true);
   const shown = items.filter(pick).sort((a, c) => (c.pos !== -1) - (a.pos !== -1) || c.unit * c.qty - a.unit * a.qty);
+  const EQUIPPABLE_TYPES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21, 22, 23, 81, 82, 114]);
   el.innerHTML = shown.length ? shown.map(it => {
     const icon = itemIcon(it.template), tags = [];
     if (it.pos !== -1) tags.push('<span class="tag eq">équipé</span>');
     if (it.heal) tags.push(`<span class="tag heal">soin +${Math.round(it.heal)}</span>`);
+    else if (it.noHeal) tags.push(`<span class="tag" title="${it.noHeal === 'serveur' ? 'Ce consommable n\'a aucun effet à l\'utilisation sur ce serveur (pour un joueur aussi) : le bot ne le mange pas.' : 'Ce personnage ne remplit pas les conditions de l\'objet (niveau, caractéristique de base) : le serveur le refuse.'}">${it.noHeal === 'serveur' ? 'sans effet ici' : 'soin refusé'}</span>`);
     if (it.linked) tags.push('<span class="tag">lié</span>');
     if (it.keep) tags.push('<span class="tag keep">gardé</span>');
     else if (it.sell) tags.push('<span class="tag sell">à vendre</span>');
-    return `<button class="item${it.keep ? ' kept' : ''}" data-template="${it.template}" title="${esc(`${it.name} — ${store.types[it.type] || ''} niveau ${it.level ?? '?'}`)}">
+    const equippable = it.pos === -1 && EQUIPPABLE_TYPES.has(Number(it.type));
+    return `<button class="item${it.keep ? ' kept' : ''}" data-template="${it.template}" data-guid="${it.guid}" title="${esc(`${it.name} — ${store.types[it.type] || ''} niveau ${it.level ?? '?'}`)}">
       <span class="ico">${icon ? `<img src="${icon}" alt="" loading="lazy">` : '<span class="ms">inventory_2</span>'}${it.qty > 1 ? `<b class="qty">${fmt(it.qty)}</b>` : ''}</span>
-      <span class="iname">${esc(it.name)}</span><span class="iprice">${it.unit ? kamas(it.unit * it.qty) : ''}</span><span class="tags">${tags.join('')}</span></button>`;
+      <span class="iname">${esc(it.name)}</span><span class="iprice">${it.unit ? kamas(it.unit * it.qty) : ''}</span><span class="tags">${tags.join('')}${equippable ? `<span class="tag eq-btn" data-equip-guid="${it.guid}"><span class="ms" style="font-size:12px;vertical-align:-1px">checkroom</span>Équiper</span>` : ''}</span></button>`;
   }).join('') : '<p class="muted" style="margin:0">Rien ici.</p>';
   const listings = inv.listings || [];
   $('#hdv-meta').textContent = inv.max ? `${listings.length}/${inv.max} annonces · taxe ${inv.tax} %` : '';
@@ -330,14 +411,18 @@ const STAT_LABELS = {force: 'Force', intelligence: 'Intelligence', chance: 'Chan
 function updateCharacter(b) {
   const el = $('#char'), c = sheetOf(b?.state);
   if (!el || !c) return;
-  const key = JSON.stringify([c.capital, c.spellPts, c.build, c.stats, c.spells.map(s => [s.level, s.used]), c.equipment.map(e => e.template)]);
+  const key = JSON.stringify([c.capital, c.spellPts, c.build, c.stats, c.spells.map(s => [s.level, s.used]), c.equipment.map(e => [e.template, e.guid, e.locked])]);
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   $('#char-meta').textContent = `build ${STAT_LABELS[c.build] || c.build}${c.capital ? ` · ${c.capital} point(s) à placer` : ''}${c.spellPts ? ` · ${c.spellPts} point(s) de sort` : ''}`;
   const worn = new Map(c.equipment.map(e => [e.slot, e]));
   const slots = [6, 0, 7, 1, 2, 15, 3, 4, 5, 8];
   el.innerHTML = `<div class="gear">${slots.map(s => { const e = worn.get(s), icon = e && itemIcon(e.template);
-      return `<div class="slot${e ? ' on' : ''}" title="${esc(e ? `${SLOT_LABELS[s]} : ${e.name}` : `${SLOT_LABELS[s]} : vide`)}">${icon ? `<img src="${icon}" alt="">` : `<span>${SLOT_LABELS[s]}</span>`}</div>`; }).join('')}</div>
+      return `<div class="slot${e ? ' on' : ''}${e?.locked ? ' locked' : ''}" data-gear-slot="${s}" ${e ? `data-guid="${e.guid}" data-locked="${e.locked ? 1 : 0}"` : ''} title="${esc(e ? `${SLOT_LABELS[s]} : ${e.name}${e.locked ? ' (verrouillé)' : ''}` : `${SLOT_LABELS[s]} : vide`)}">
+        ${icon ? `<img src="${icon}" alt="">` : `<span>${SLOT_LABELS[s]}</span>`}
+        ${e ? `<span class="lock-ico ms" data-gear-action="lock" title="${e.locked ? 'Déverrouiller' : 'Verrouiller'}">${e.locked ? 'lock' : 'lock_open'}</span>
+               <span class="del-ico ms" data-gear-action="unequip" title="Déséquiper">close</span>` : ''}
+      </div>`; }).join('')}</div>
     <div class="caracs">${Object.entries(STAT_LABELS).map(([k, label]) => `<div class="${k === c.build ? 'main' : ''}"><span>${label}</span><b>${fmt(c.stats[k])}</b></div>`).join('')}
       <div><span>PA / PM</span><b>${c.stats.ap} / ${c.stats.mp}</b></div><div><span>Portée</span><b>+${fmt(c.stats.range)}</b></div><div><span>Dommages</span><b>+${fmt(c.stats.damage)}</b></div></div>
     <div class="spells">${c.spells.slice().sort((a, s2) => s2.used - a.used || s2.level - a.level).map(s => `<div><span>${esc(s.name)}</span><i class="lv">${'●'.repeat(s.level)}${'○'.repeat(Math.max(0, 6 - s.level))}</i>${s.used ? `<em>${s.used}×</em>` : '<em></em>'}</div>`).join('')}</div>`;
@@ -365,7 +450,7 @@ async function toggleKeep(template) {
 
 $('#detail').addEventListener('click', e => {
   const tab = e.target.closest('[data-tab]');
-  if (tab) { store.tab = tab.dataset.tab; $('#tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === store.tab)); renderTab(); updateDetail(); return; }
+  if (tab) { store.tab = tab.dataset.tab; $('#tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === store.tab)); tab.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); renderTab(); updateDetail(); if (store.tab === 'equipe' || store.tab === 'combat') refreshTeam(current()); return; }
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action) doAction(action, e.target.closest('[data-action]'));
 });
@@ -373,6 +458,7 @@ $('#detail').addEventListener('click', e => {
 async function doAction(action, el) {
   const b = current();
   try {
+    if (action === 'toggle-fullscreen') return toggleLiveFullscreen();
     if (action === 'new') return openNew();
     if (!b) return;
     if (action === 'relaunch') {
@@ -386,6 +472,93 @@ async function doAction(action, el) {
     if (action === 'forget') { store.selected = null; render(); }
   } catch (x) { toast(x.message, true); }
 }
+
+/** The box that goes full screen: the live view (Direct) or the world map (Monde), whichever tab is open. */
+const fsBox = () => $('#wm-box') || $('#live-box');
+function isLiveFullscreen() {
+  const box = fsBox();
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  return !!(fsEl === box || box?.classList.contains('is-fullscreen'));
+}
+
+async function toggleLiveFullscreen() {
+  const box = fsBox();
+  if (!box) return;
+  const inFs = isLiveFullscreen();
+  if (inFs) {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try { await document.exitFullscreen(); } catch (_) {}
+    } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+      try { await document.webkitExitFullscreen(); } catch (_) {}
+    }
+    box.classList.remove('is-fullscreen');
+    document.body.classList.remove('has-live-fullscreen');
+  } else {
+    try {
+      if (box.requestFullscreen) {
+        await box.requestFullscreen();
+      } else if (box.webkitRequestFullscreen) {
+        await box.webkitRequestFullscreen();
+      } else {
+        box.classList.add('is-fullscreen');
+        document.body.classList.add('has-live-fullscreen');
+      }
+    } catch (_) {
+      box.classList.add('is-fullscreen');
+      document.body.classList.add('has-live-fullscreen');
+    }
+  }
+  updateFullscreenBtn();
+}
+
+function updateFullscreenBtn() {
+  const btn = $('#live-fs-btn') || $('#wm-fs-btn');
+  if (!btn) return;
+  const inFs = isLiveFullscreen();
+  const icon = btn.querySelector('.ms');
+  if (icon) icon.textContent = inFs ? 'fullscreen_exit' : 'fullscreen';
+  btn.title = inFs ? 'Quitter le plein écran (Échap ou F)' : 'Plein écran (F)';
+  btn.setAttribute('aria-label', btn.title);
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const box = fsBox();
+  if (box && !document.fullscreenElement) {
+    box.classList.remove('is-fullscreen');
+    document.body.classList.remove('has-live-fullscreen');
+  }
+  updateFullscreenBtn();
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  const box = fsBox();
+  if (box && !document.webkitFullscreenElement) {
+    box.classList.remove('is-fullscreen');
+    document.body.classList.remove('has-live-fullscreen');
+  }
+  updateFullscreenBtn();
+});
+
+$('#detail').addEventListener('dblclick', e => {
+  if (e.target.closest('#live-svg, #live-client-wrap')) toggleLiveFullscreen();
+});
+
+window.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  if ((e.key === 'f' || e.key === 'F') && (store.tab === 'direct' || store.tab === 'monde')) {
+    e.preventDefault();
+    toggleLiveFullscreen();
+  } else if (e.key === 'Escape' && isLiveFullscreen()) {
+    toggleLiveFullscreen();
+  }
+});
+
+window.addEventListener('message', e => {
+  if (e.data?.type === 'toggle-fullscreen' || e.data?.action === 'toggle-fullscreen') {
+    toggleLiveFullscreen();
+  } else if (e.data?.type === 'exit-fullscreen' && isLiveFullscreen()) {
+    toggleLiveFullscreen();
+  }
+});
 async function sendGoto(target) {
   const b = current();
   if (!b || !target) return;
@@ -402,6 +575,11 @@ function updateDetail() {
   if (fightBadge) { fightBadge.hidden = !b.state?.fight; fightBadge.textContent = '!'; }
   if (store.tab === 'direct') updateLive(b);
   else if (store.tab === 'carte') updateMap(b);
+  else if (store.tab === 'monde') updateWorld(b);
+  else if (store.tab === 'atelier') updateCraft(b);
+  else if (store.tab === 'metiers') updateJobs(b);
+  else if (store.tab === 'equiper') updateEquipTab(b);
+  else if (store.tab === 'equipe') updateTeam(b);
   else if (store.tab === 'combat') updateFight(b);
   else if (store.tab === 'inventaire') { if (b.inventory && !$('#items .item, #items p:not(.muted)')) updateInventory(b); updateMarketInfo(b); updateCharacter(b); }
   else if (store.tab === 'bilan') updateTiles(b);
@@ -459,7 +637,7 @@ function liveTokens(s, f) {
   const [cls, sex] = classOf(s.gfx);
   if (f) {
     return f.fighters.filter(x => x.cell >= 0 && !(x.dead && f.started)).map(x => ({
-      id: `f${x.id}`, img: x.me ? classIcon(cls, sex) : monsterImg(x.template), label: x.me ? '★' : (x.name || '?').slice(0, 1),
+      id: `f${x.id}`, img: x.me ? classIcon(cls, sex) : x.classId ? classIcon(x.classId, x.sex) : monsterImg(x.template), label: x.me ? '★' : (x.name || '?').slice(0, 1),
       cls: `lt-fighter t${x.team === f.myTeam ? 0 : 1}${f.current === x.id ? ' turn' : ''}${x.me ? ' me' : ''}`,
       cell: x.cell, moving: x.moving, hp: x.maxLife ? lifePct(x.life, x.maxLife) : null,
       title: `${x.name} — ${fmt(x.life)}/${fmt(x.maxLife)} PV, ${x.ap} PA, ${x.mp} PM${x.threat ? ` · peut faire ~${fmt(x.threat)} dégâts par tour` : ''}`,
@@ -477,9 +655,26 @@ function liveTokens(s, f) {
 
 function tokenSvg(t) {
   const len = 2 * Math.PI * 16;
-  const ring = t.hp === null || t.hp === undefined ? '' : `<circle class="hp" r="16" stroke="${t.hp > 50 ? '#6cc47a' : t.hp > 25 ? '#e6b04a' : '#e2554f'}" stroke-dasharray="${(len * t.hp / 100).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90)"/>`;
-  const face = t.img ? `<image href="${t.img}" x="-13" y="-13" width="26" height="26" clip-path="url(#lclip)" preserveAspectRatio="xMidYMid slice"/>` : `<text>${esc(t.label)}</text>`;
-  return `<g class="lt ${t.cls}" data-tok="${t.id}"><title>${esc(t.title || '')}</title><circle class="halo" r="19"/>${ring}<circle class="bg" r="14"/>${face}${t.badge ? `<g class="badge" transform="translate(12,-12)"><circle r="8"/><text>${t.badge}</text></g>` : ''}</g>`;
+  const hpColor = t.hp > 50 ? '#6cc47a' : t.hp > 25 ? '#e6b04a' : '#e2554f';
+  const ring = t.hp === null || t.hp === undefined ? '' : `
+    <circle class="hp-bg" r="16"/>
+    <circle class="hp" r="16" stroke="${hpColor}" stroke-dasharray="${(len * t.hp / 100).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90)"/>`;
+  const face = t.img
+    ? `<image href="${t.img}" x="-13" y="-13" width="26" height="26" clip-path="url(#lclip)" preserveAspectRatio="xMidYMid slice"/>`
+    : `<text class="tok-label">${esc(t.label)}</text>`;
+  const isTurn = t.cls.includes('turn');
+  const turnDecor = isTurn ? `<circle class="turn-halo" r="21"/><g class="turn-pointer"><path class="turn-arrow" d="M0,-23 L-4,-29 L4,-29 Z"/></g>` : '';
+  return `<g class="lt ${t.cls}" data-tok="${t.id}">
+    <title>${esc(t.title || '')}</title>
+    <ellipse class="ground-shadow" cx="0" cy="11" rx="14" ry="6.5"/>
+    <circle class="halo" r="19"/>
+    ${turnDecor}
+    ${ring}
+    <circle class="bg" r="14"/>
+    <circle class="inner-highlight" r="13"/>
+    ${face}
+    ${t.badge ? `<g class="badge" transform="translate(12,-12)"><circle r="8"/><text>${t.badge}</text></g>` : ''}
+  </g>`;
 }
 
 function tokenPos(map, t, now) {
@@ -488,12 +683,21 @@ function tokenPos(map, t, now) {
     const k = (now - m.start) / m.ms;
     if (k >= 0 && k < m.cells.length - 1) {
       const i = Math.floor(k), r = k - i;
+      // Smooth cosine easing between cells for fluid, natural movement
+      const ease = (1 - Math.cos(r * Math.PI)) / 2;
       const [x1, y1] = cellCenter(map.width, m.cells[i]), [x2, y2] = cellCenter(map.width, m.cells[i + 1]);
-      return [x1 + (x2 - x1) * r, y1 + (y2 - y1) * r, false];
+      const x = x1 + (x2 - x1) * ease;
+      const y = y1 + (y2 - y1) * ease;
+      // Walking step bobbing: character bounces slightly with each step
+      const bob = -Math.sin(r * Math.PI) * 4.2;
+      return [x, y + bob, false];
     }
   }
   const [x, y] = cellCenter(map.width, t.cell);
-  return [x, y, true];
+  // Subtle idle breathing animation for stationary tokens
+  const phase = (String(t.id).charCodeAt(String(t.id).length - 1) || 0) * 1.3;
+  const idleBob = Math.sin(now * 0.003 + phase) * 0.9;
+  return [x, y + idleBob, true];
 }
 
 function liveTick() {
@@ -509,7 +713,7 @@ function liveTick() {
     if (!still) busy = true;
     el.setAttribute('transform', `translate(${x.toFixed(1)},${(y - 6).toFixed(1)})`);
   }
-  if (busy) liveFrame = requestAnimationFrame(liveTick);
+  if (busy || store.tab === 'direct') liveFrame = requestAnimationFrame(liveTick);
 }
 
 /** The plan of its turn drawn on the grid: where it goes (dashed) and what it aims at. */
@@ -537,26 +741,37 @@ async function updateLive(b) {
   updateThink(b);
   updateFeed(b);
   const s = b.state;
+  const f = s?.fight || null;
+  const turnOf = f?.fighters.find(x => x.id === f.current);
+  if (s?.map) {
+    $('#live-title').textContent = `[${s.map.x},${s.map.y}]`;
+    $('#live-sub').textContent = f
+      ? (f.started ? `combat · tour ${f.turn}${turnOf ? ` · au tour de ${turnOf.me ? 'du bot' : turnOf.name}` : ''}` : 'placement')
+      : `carte ${s.map.id} · ${s.groups.length} groupe(s)`;
+  }
+  const cap = $('#live-caption');
+  if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
+  if (store.liveMode !== 'schema') {
+    const wrap = $('#live-client-wrap'), iframe = $('#live-client');
+    if (wrap && (!iframe || iframe.dataset.bot !== b.meta.key)) {
+      wrap.innerHTML = `<iframe id="live-client" class="live-client" src="/mirror/view.html?bot=${encodeURIComponent(b.meta.key)}" data-bot="${esc(b.meta.key)}" allow="autoplay"></iframe>`;
+    }
+    return;
+  }
   if (!s?.map) { host.innerHTML = `<p class="muted" style="padding:40px;text-align:center">${b.meta.running ? 'En attente du bot…' : 'Bot arrêté.'}</p>`; store.drawn = {}; return; }
   const map = await getMap(s.map.id);
   if (!map || current() !== b || !$('#live-svg')) return;
-  const f = s.fight || null;
-  const turnOf = f?.fighters.find(x => x.id === f.current);
-  $('#live-title').textContent = `[${s.map.x},${s.map.y}]`;
-  $('#live-sub').textContent = f
-    ? (f.started ? `combat · tour ${f.turn}${turnOf ? ` · au tour de ${turnOf.me ? 'du bot' : turnOf.name}` : ''}` : 'placement')
-    : `carte ${s.map.id} · ${s.groups.length} groupe(s)`;
   const key = `${map.id}:${f ? `f${f.started ? 'g' : 'p'}` : 'r'}`;
   const fresh = store.drawn[host.id] !== key;
   const over = ensureSvg(host, map, key, cellsLayer(map, {fight: !!f, places: f && !f.started ? f.places : null}));
   const svg = host.querySelector('svg');
   if (fresh) {
-    svg.insertAdjacentHTML('afterbegin', '<defs><clipPath id="lclip"><circle r="13"/></clipPath></defs>');
-    over.insertAdjacentHTML('beforebegin', '<g class="plan"></g><g class="trail"></g>');
     svg.classList.remove('enter'); void svg.getBoundingClientRect(); svg.classList.add('enter');
   }
-  svg.querySelector('.plan').innerHTML = f ? planLayer(map, f) : '';
-  svg.querySelector('.trail').innerHTML = !f && s.walking?.length > 1 ? `<polyline class="path" points="${s.walking.map(c => cellCenter(map.width, c).map(v => v.toFixed(1)).join(',')).join(' ')}"/>` : '';
+  const planEl = svg.querySelector('.plan');
+  if (planEl) planEl.innerHTML = f ? planLayer(map, f) : '';
+  const trailEl = svg.querySelector('.trail');
+  if (trailEl) trailEl.innerHTML = !f && s.walking?.length > 1 ? `<polyline class="path" points="${s.walking.map(c => cellCenter(map.width, c).map(v => v.toFixed(1)).join(',')).join(' ')}"/>` : '';
   const tokens = liveTokens(s, f);
   const sig = tokens.map(t => `${t.id}|${t.img}|${t.cls}|${t.badge || ''}|${t.hp === null || t.hp === undefined ? '' : Math.round(t.hp)}`).join(';');
   if (over.dataset.sig !== sig) {
@@ -567,8 +782,8 @@ async function updateLive(b) {
   store.live = {layer: over, map, tokens, els, skew: s.now ? Date.now() - s.now : 0};
   if (!liveFrame) liveFrame = requestAnimationFrame(liveTick);
   if (f) setFx(host, map, f);
-  const cap = $('#live-caption');
-  if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s.activity || '');
+  if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
+  updateFullscreenBtn();
 }
 
 function fightCaption(f) {
@@ -656,6 +871,18 @@ function updateFeed(b) {
       },
       attaque: () => ['target', 'act', `Attaque ${esc(e.monsters.map(m => `${m.name} ${m.level}`).join(', '))}${e.verdict ? ` — ${esc(e.verdict)}` : ''}`, `<div class="ev-row">${mobs(e.monsters)}</div>`],
       probleme: () => ['warning', 'bad', esc(e.text || 'Problème'), ''],
+      zone: () => ['agriculture', 'move', `Zone de farm : ${esc(e.label)} (${fmt(e.maps)} carte(s), ${fmt(e.fights)} avec des monstres)`, ''],
+      fabrication: () => ['handyman', e.done ? 'win' : '', e.start ? `Fabrication demandée : ${fmt(e.qty)} ${esc(e.name)}` : e.done ? `Fabrication terminée : ${fmt(e.qty)} ${esc(e.name)}` : `Atelier : ${fmt(e.qty)} ${esc(e.name)} fabriqué(s)`, `<div class="ev-row">${itemIcon(e.template) ? `<span class="ev-item"><img src="${itemIcon(e.template)}" alt=""></span>` : ''}</div>`],
+      achat: () => ['shopping_cart', 'gold', `HDV : ${fmt(e.qty)} ${esc(e.name)} achetés (dépensé ${kamas(e.spent)})`, ''],
+      metier: () => { // a goal asked for (a level, or a resource to gather), the resource reached, the goal ended, a job learned
+        const job = esc(store.craftItems?.jobs?.[e.job] || e.name || `métier ${e.job}`);
+        if (e.start) return ['school', '', e.resource ? `Objectif récolte : ${esc(e.resource)} (${job} au niveau ${e.target} d'abord)` : `Objectif métier : ${job} au niveau ${e.target}`, ''];
+        if (e.resource) return ['grass', 'win', `${job} niveau ${e.level} : il ne récolte plus que ${esc(e.resource)}`, ''];
+        if (e.done) return ['verified', 'win', `Objectif métier terminé : ${job}${e.level ? ` niveau ${e.level}` : ''}`, ''];
+        return ['school', 'win', `Métier appris : ${job}`, ''];
+      },
+      stuff: () => ['checkroom', e.worn?.length === e.total ? 'win' : '', `Stuff : ${e.worn?.length || 0}/${e.total} objet(s) porté(s)${e.refused?.length ? `, refusé(s) : ${esc(e.refused.map(r => `${r.name} (${r.why})`).join(', '))}` : ''}${e.missing?.length ? `, pas dans le sac : ${esc(e.missing.map(m => m.name).join(', '))}` : ''}`, e.worn?.length ? `<div class="ev-row">${items(e.worn)}</div>` : ''],
+      equipe: () => ['groups', '', e.heroes.length ? `Équipe : ${esc(e.heroes.map(h => `${h.name} ${h.level}`).join(', '))}` : 'Il combat de nouveau seul', e.heroes.length ? `<div class="ev-row">${e.heroes.map(h => `<span class="ev-mob" title="${esc(h.name)}"><img src="${classIcon(h.classId, h.sex)}" alt=""></span>`).join('')}</div>` : ''],
     }[e.kind]?.() || ['info', '', esc(e.text || e.kind), ''];
     return `<div class="ev ${r[1]}"><span class="ms ev-ico">${r[0]}</span><div class="ev-body"><div class="ev-text">${r[2]}</div>${r[3]}</div><time>${clock(e.t)}</time></div>`;
   };
@@ -706,9 +933,37 @@ function token(map, cell, cls, label, title, extra = '') {
   const [x, y] = cellCenter(map.width, cell);
   return `<g class="${cls}" transform="translate(${x},${y - 6})">${title ? `<title>${esc(title)}</title>` : ''}${extra}${label !== undefined ? `<text y="0">${esc(label)}</text>` : ''}</g>`;
 }
+const SVG_DEFS = `
+<defs>
+  <clipPath id="lclip"><circle r="13"/></clipPath>
+  <filter id="tok-shadow" x="-30%" y="-30%" width="160%" height="180%">
+    <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#000" flood-opacity="0.55"/>
+  </filter>
+  <filter id="glow-gold" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="3.5" result="blur"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="glow-red" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="3.5" result="blur"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <filter id="glow-heal" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="3" result="blur"/>
+    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+</defs>
+`;
+
 function ensureSvg(host, map, key, layer) {
   if (store.drawn[host.id] === key) return host.querySelector('.over');
-  host.innerHTML = `<svg viewBox="${-CW / 2} ${-CH} ${map.width * CW + CW} ${map.height * CH + CH * 1.5}" preserveAspectRatio="xMidYMid meet"><g class="cells">${layer}</g><g class="over"></g><g class="fx"></g></svg>`;
+  host.innerHTML = `<svg viewBox="${-CW / 2} ${-CH} ${map.width * CW + CW} ${map.height * CH + CH * 1.5}" preserveAspectRatio="xMidYMid meet">
+    ${SVG_DEFS}
+    <g class="cells">${layer}</g>
+    <g class="plan"></g>
+    <g class="trail"></g>
+    <g class="over"></g>
+    <g class="fx"></g>
+  </svg>`;
   store.drawn[host.id] = key;
   return host.querySelector('.over');
 }
@@ -733,21 +988,74 @@ function drawFx() {
       const age = now - fx.t;
       if (age < 0 || age > 2600) continue;
       alive = true;
-      if (fx.kind === 'cast' && age < 1300) {
+      const side = fx.mine ? 'mine' : 'foe';
+
+      if (fx.kind === 'cast' && age < 1400) {
         const [x1, y1] = cellCenter(h.map.width, fx.from), [x2, y2] = cellCenter(h.map.width, fx.to);
-        const k = Math.min(1, age / 260), o = (1 - age / 1300).toFixed(2), side = fx.mine ? 'mine' : 'foe';
-        html += `<line class="fx-cast ${side}" x1="${x1}" y1="${y1 - 6}" x2="${x1 + (x2 - x1) * k}" y2="${y1 + (y2 - y1) * k - 6}" opacity="${o}"/>`;
-        if (k >= 1) html += `<circle class="fx-hit ${side}" cx="${x2}" cy="${y2 - 6}" r="${(8 + age / 50).toFixed(1)}" opacity="${o}"/>`;
-        // the spell's name above the caster, higher than the damage numbers of the target
-        if (fx.spell && age < 1100) html += `<text class="fx-spell ${side}" x="${x1}" y="${(y1 - 52 - age / 80).toFixed(1)}" opacity="${(1 - age / 1100).toFixed(2)}">${esc(fx.spell)}</text>`;
-      } else if (fx.kind === 'death' && age < 1800) {
+        const k = Math.min(1, age / 240);
+        const o = Math.max(0, 1 - age / 1400);
+        const curX = x1 + (x2 - x1) * k;
+        const curY = y1 + (y2 - y1) * k - 6;
+
+        // Beam with dynamic glowing core line
+        html += `<line class="fx-cast ${side}" x1="${x1}" y1="${y1 - 6}" x2="${curX.toFixed(1)}" y2="${curY.toFixed(1)}" opacity="${o.toFixed(2)}"/>`;
+        html += `<line class="fx-cast-core ${side}" x1="${x1}" y1="${y1 - 6}" x2="${curX.toFixed(1)}" y2="${curY.toFixed(1)}" opacity="${(o * 0.9).toFixed(2)}"/>`;
+
+        // Glowing projectile head traveling towards target
+        if (k < 1) {
+          html += `<circle class="fx-orb ${side}" cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="5" opacity="${o.toFixed(2)}"/>`;
+          html += `<circle class="fx-orb-core" cx="${curX.toFixed(1)}" cy="${curY.toFixed(1)}" r="2.5" fill="#fff" opacity="${o.toFixed(2)}"/>`;
+        }
+
+        // Impact shockwaves & particle sparks when hit connects
+        const hitAge = age - 240;
+        if (hitAge >= 0 && hitAge < 850) {
+          const hitO = Math.max(0, 1 - hitAge / 850);
+          const r1 = 8 + hitAge * 0.055;
+          const r2 = 12 + hitAge * 0.085;
+          html += `<circle class="fx-hit ${side}" cx="${x2}" cy="${y2 - 6}" r="${r1.toFixed(1)}" opacity="${hitO.toFixed(2)}"/>`;
+          html += `<circle class="fx-hit ring2 ${side}" cx="${x2}" cy="${y2 - 6}" r="${r2.toFixed(1)}" opacity="${(hitO * 0.6).toFixed(2)}"/>`;
+          const dist = hitAge * 0.045;
+          html += `<circle class="fx-spark ${side}" cx="${(x2 - dist).toFixed(1)}" cy="${(y2 - 6 - dist * 0.8).toFixed(1)}" r="2" opacity="${hitO.toFixed(2)}"/>`;
+          html += `<circle class="fx-spark ${side}" cx="${(x2 + dist).toFixed(1)}" cy="${(y2 - 6 - dist * 0.8).toFixed(1)}" r="2" opacity="${hitO.toFixed(2)}"/>`;
+          html += `<circle class="fx-spark ${side}" cx="${(x2 - dist * 0.7).toFixed(1)}" cy="${(y2 - 6 + dist * 0.6).toFixed(1)}" r="1.8" opacity="${hitO.toFixed(2)}"/>`;
+          html += `<circle class="fx-spark ${side}" cx="${(x2 + dist * 0.7).toFixed(1)}" cy="${(y2 - 6 + dist * 0.6).toFixed(1)}" r="1.8" opacity="${hitO.toFixed(2)}"/>`;
+        }
+
+        // Spell name floating badge above the caster
+        if (fx.spell && age < 1250) {
+          const spellO = Math.max(0, 1 - age / 1250);
+          const floatUp = Math.min(22, age / 40);
+          const textY = y1 - 42 - floatUp;
+          html += `<g class="fx-spell-tag ${side}" transform="translate(${x1},${textY.toFixed(1)})" opacity="${spellO.toFixed(2)}">
+            <rect class="fx-spell-bg ${side}" x="-50" y="-12" width="100" height="20" rx="10"/>
+            <text class="fx-spell ${side}" y="3">${esc(fx.spell)}</text>
+          </g>`;
+        }
+      } else if (fx.kind === 'death' && age < 1900) {
         const [x, y] = cellCenter(h.map.width, fx.cell);
-        html += `<text class="fx-death" x="${x}" y="${y - 2}" opacity="${(1 - age / 1800).toFixed(2)}" font-size="${(22 + age / 40).toFixed(0)}">✖</text>`;
+        const dO = Math.max(0, 1 - age / 1900);
+        const floatY = (y - 4 - age / 32).toFixed(1);
+        const scale = (1 + age / 1000).toFixed(2);
+        html += `<g class="fx-death-wrap" transform="translate(${x},${floatY}) scale(${scale})" opacity="${dO.toFixed(2)}">
+          <circle r="14" fill="rgba(226, 85, 79, 0.28)" filter="url(#glow-red)"/>
+          <text class="fx-death" y="2">☠</text>
+        </g>`;
       } else if (fx.kind === 'life') {
         const [x, y] = cellCenter(h.map.width, fx.cell);
-        // several hits on the same fighter are spread instead of piling up
         const lane = (h.fight.fx || []).filter(o2 => o2.kind === 'life' && o2.cell === fx.cell && o2.t < fx.t && fx.t - o2.t < 900).length;
-        html += `<text class="fx-life ${fx.value < 0 ? 'neg' : 'pos'}" x="${x + (lane % 2 ? 16 : -16) * Math.min(1, lane)}" y="${(y - 24 - lane * 14 - age / 40).toFixed(1)}" opacity="${Math.max(0, 1 - age / 2600).toFixed(2)}">${fx.value > 0 ? '+' : ''}${fx.value}</text>`;
+        const isNeg = fx.value < 0;
+        const popScale = age < 140 ? (0.6 + (age / 140) * 0.75) : age < 280 ? (1.35 - ((age - 140) / 140) * 0.35) : 1.0;
+        const floatUp = Math.pow(Math.min(1, age / 2300), 0.72) * 42;
+        const curY = (y - 20 - lane * 16 - floatUp).toFixed(1);
+        const curX = (x + (lane % 2 ? 18 : -18) * Math.min(2, lane)).toFixed(1);
+        const op = Math.max(0, 1 - Math.pow(age / 2400, 2)).toFixed(2);
+        const symbol = isNeg ? '' : '+';
+        const icon = isNeg ? (Math.abs(fx.value) > 80 ? '💥 ' : '') : '💚 ';
+        html += `<g class="fx-num-wrap" transform="translate(${curX},${curY}) scale(${popScale.toFixed(2)})" opacity="${op}">
+          <text class="fx-life-shadow" y="0">${icon}${symbol}${fx.value}</text>
+          <text class="fx-life ${isNeg ? 'neg' : 'pos'}" y="0">${icon}${symbol}${fx.value}</text>
+        </g>`;
       }
     }
     h.layer.innerHTML = html;
@@ -828,6 +1136,452 @@ document.addEventListener('click', e => {
   if (confirm(`Envoyer le bot en ${t} (carte ${m}) ?`)) sendGoto(m);
 });
 
+// --- World map ("Monde") ------------------------------------------------------------------------------------------------
+// The "Carte du monde" window of the game client (MapExplorer + MapNavigator of loader.swf, style BrownMap), rebuilt
+// from the client's own images and data (tools/worldmap-gen.py → /api/worldmap, /img/worldmap): map x,y is the
+// rectangle [40x, 40x+40] × [23y, 23y+23] at zoom 100 (zoom 10 to 100, ±5 a step), background clips of 15 × 15 maps,
+// the sub-area under the mouse tinted #ffff99 at 20 %, the coordinates in a tooltip, hints by category, the grid, the
+// player's map in red at 50 %, the 8 arrows of the border. A sub-area picked there becomes the bot's farming zone.
+const WM = {cw: 40, ch: 23, chunkW: 600, chunkH: 345, dirs: {NW: [-1, -1], N: [0, -1], NE: [1, -1], W: [-1, 0], E: [1, 0], SW: [-1, 1], S: [0, 1], SE: [1, 1]}};
+const WM_LENS = '<path d="M10.95 11.05Q9.75 11.85 8.15 11.85 6.1 11.9 4.65 10.45 3.2 9 3.2 6.9 3.2 4.8 4.65 3.35 6.1 1.9 8.2 1.9 10.3 1.9 11.75 3.35 13.2 4.8 13.15 6.85 13.2 8.4 12.35 9.65L11.7 10.4Z" fill="#fff" fill-opacity=".5"/><path d="M10.95 11.05L11.7 10.4 12.35 9.65 16.65 13.95 15.25 15.35Z" fill="#fff"/><path d="M12.35 9.65Q13.2 8.4 13.15 6.85 13.2 4.8 11.75 3.35 10.3 1.9 8.2 1.9 6.1 1.9 4.65 3.35 3.2 4.8 3.2 6.9 3.2 9 4.65 10.45 6.1 11.9 8.15 11.85 9.75 11.85 10.95 11.05L11.7 10.4 12.35 9.65 16.65 13.95 15.25 15.35 10.95 11.05" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"/>';
+// the icons of the window's buttons (ZoomPlus, ZoomMinous, Move, Flag, Center), white on the orange buttons
+const WM_ICONS = {
+  move: ['0.6 1.05 14.95 14.95', '<path d="M11.05 4.05L5.05 4.05 8.05 1.05ZM11.15 13L8.15 16 5.15 13ZM12.55 11.45L12.55 5.45 15.55 8.45ZM3.6 11.55L0.6 8.55 3.6 5.55Z" fill="#fff"/>'],
+  'zoom+': ['2.7 1.4 14.45 16.6', WM_LENS + '<path d="M7 15L9 15 9 16 7 16 7 18 6 18 6 16 4 16 4 15 6 15 6 13 7 13Z" fill="#fff"/>'],
+  'zoom-': ['2.7 1.4 14.45 16.6', WM_LENS + '<path d="M4 16L4 15 9 15 9 16Z" fill="#fff"/>'],
+  select: ['5.15 2.25 9.85 15', '<path d="M6.2 8.15L6.5 2.75 14.5 5.95Z" fill="#fff" fill-opacity=".5"/><path d="M6.2 8.15L5.65 16.75M6.2 8.15L6.5 2.75 14.5 5.95Z" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"/>'],
+  center: ['0.6 1.05 14.95 14.95', '<path d="M11.05 1.05L8.05 4.05 5.05 1.05ZM11.15 16L5.15 16 8.15 13ZM15.55 11.45L12.55 8.45 15.55 5.45ZM0.6 11.55L0.6 5.55 3.6 8.55Z" fill="#fff"/>'],
+};
+const wmIcon = k => `<svg viewBox="${WM_ICONS[k][0]}" width="14" height="14" aria-hidden="true">${WM_ICONS[k][1]}</svg>`;
+const WM_TOOLS = [['move', 'Déplacer la carte'], ['zoom+', 'Zoomer (touche la carte)'], ['zoom-', 'Dézoomer (touche la carte)'], ['select', 'Poser un drapeau'], ['center', 'Centrer sur le bot']];
+const wmView = (() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('dbot-wm') || '{}'); } catch {}
+  return {sua: null, zoom: Math.min(100, Math.max(10, Number(saved.zoom) || 50)), cx: null, cy: null, mode: 'move', filters: saved.filters || null, hover: null, pick: null, flag: null, tiles: new Map()};
+})();
+const wmSave = () => { try { localStorage.setItem('dbot-wm', JSON.stringify({zoom: wmView.zoom, filters: wmView.filters})); } catch {} };
+/** The window "Carte du monde" (the toolbar of the client, then the navigator) and the farming zone panels. */
+function renderWorld(el) {
+  const key = current()?.meta.key || null;
+  if (wmView.bot !== key) { wmView.bot = key; wmView.cx = null; wmView.pick = null; wmView.sua = null; } // another bot: on its own map
+  el.innerHTML = `<div class="tab grid-2 world-tab">
+    <div class="panel wm-box" id="wm-box">
+      <div class="wm-window">
+        <div class="wm-bar">
+          <div class="wm-tools">${WM_TOOLS.map(([k, t]) => `<button type="button" class="wm-btn" data-wm="${k}" title="${t}" aria-label="${t}">${wmIcon(k)}</button>`).join('')}</div>
+          <label class="wm-zoom"><span>Zoom</span><input type="range" id="wm-zoom" min="10" max="100" step="5" value="${wmView.zoom}"></label>
+          <div class="wm-labels"><b id="wm-area"></b><span id="wm-subarea"></span></div>
+          <div class="wm-filters"><span>Filtres</span><div class="wm-checks" id="wm-checks"></div></div>
+          <div class="wm-extra">
+            <select id="wm-sua" title="Carte affichée" aria-label="Carte affichée"></select>
+            <button type="button" class="wm-btn" data-action="toggle-fullscreen" id="wm-fs-btn" title="Plein écran (F)" aria-label="Plein écran"><span class="ms">fullscreen</span></button>
+          </div>
+        </div>
+        <div class="wm-nav" id="wm-nav">
+          ${Object.keys(WM.dirs).map(d => `<button type="button" class="wm-dir d-${d}" data-dir="${d}" tabindex="-1" aria-label="Décaler la carte (${d})"><i class="wm-tri"></i></button>`).join('')}
+          <div class="wm-view" id="wm-view">
+            <div class="wm-layer" id="wm-layer">
+              <div class="wm-tiles" id="wm-tiles"></div>
+              <svg class="wm-svg" id="wm-svg" width="1" height="1" overflow="visible"><g id="wm-grid"></g><g id="wm-zone"></g><g id="wm-hover"></g><g id="wm-pick"></g><g id="wm-route"></g><g id="wm-bot"></g></svg>
+              <div class="wm-hints" id="wm-hints"></div>
+              <div class="wm-marks" id="wm-marks"></div>
+            </div>
+            <div class="wm-tip" id="wm-tip" hidden></div>
+            <div class="wm-loading" id="wm-loading">Chargement de la carte du monde…</div>
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span><i style="background:rgba(255,0,0,.5)"></i>le bot</span><span><i style="background:rgba(46,158,68,.45)"></i>zone de farm</span><span><i style="background:transparent;border:2px solid #ff6600"></i>sous-zone choisie</span><span>glisser : déplacer · molette ou pincer : zoom</span></div>
+    </div>
+    <div class="tab">
+      <div class="panel card"><h3>Zone de farm <span class="muted" id="wmz-meta"></span></h3><div id="wmz"></div></div>
+      <div class="panel card"><h3 id="wmp-title">Sous-zone</h3><div id="wmp"><p class="muted" style="margin:0">Touche une sous-zone sur la carte : « Farmer ici » y envoie le bot, qui y reste pour combattre ce qui y vit.</p></div></div>
+    </div>
+  </div>`;
+  wireWorld();
+  loadWorldmap();
+  updateFullscreenBtn();
+}
+const wmName = id => { const n = store.wm?.subareas?.[id]?.n; return n ? n.replace(/^\/\//, '') : `sous-zone ${id}`; };
+const wmArea = sa => store.wm?.areas?.[store.wm?.subareas?.[sa]?.a];
+const wmSuaOf = sa => wmArea(sa)?.sua;
+/** Sub-areas at x,y in the superarea shown: the client's choice first. */
+const wmCell = (x, y, sua = wmView.sua) => store.wm?.cells?.[`${sua}_${x}_${y}`] || [];
+
+let wmLoading = null;
+async function loadWorldmap() {
+  if (!store.wm) {
+    wmLoading ||= api('/api/worldmap').then(d => { store.wm = d; return d; }).finally(() => { wmLoading = null; });
+    try { await wmLoading; } catch (x) { const l = $('#wm-loading'); if (l) l.textContent = `Carte du monde indisponible : ${x.message}`; return; }
+  }
+  if (!$('#wm-view')) return;
+  $('#wm-loading')?.remove();
+  wmView.filters ||= {grid: true, 1: true, 2: true, 3: false, 4: true, 5: true, 6: true};
+  const s = current()?.state;
+  const botSua = s?.map ? wmSuaOf(s.map.subArea) : undefined;
+  if (wmView.sua === null || !store.wm.chunks[wmView.sua]) wmView.sua = botSua ?? Number(Object.keys(store.wm.chunks)[0] ?? 0);
+  const sel = $('#wm-sua');
+  sel.innerHTML = Object.entries(store.wm.superareas).filter(([id]) => store.wm.chunks[id]).map(([id, n]) => `<option value="${id}" ${Number(id) === wmView.sua ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('#wm-checks').innerHTML = [['grid', 'Grille', store.wm.colors.hint.Yellow], ...Object.entries(store.wm.hintCategories).map(([id, c]) => [id, c.n, store.wm.colors.hint[c.c] || '#ccc'])]
+    .map(([id, n, color]) => `<button type="button" class="wm-check${wmView.filters[id] ? ' on' : ''}" data-filter="${id}" title="${esc(n)}" style="--c:${color}"></button>`).join('');
+  if (wmView.cx === null) wmCenterOnBot(true);
+  wmBuild();
+  updateWorld(current());
+}
+
+/** Background clips and hints of the superarea shown (the clips load when they come into view). */
+function wmBuild() {
+  const tiles = $('#wm-tiles'), hints = $('#wm-hints');
+  if (!tiles || !store.wm) return;
+  const sua = wmView.sua;
+  tiles.innerHTML = (store.wm.chunks[sua] || []).map(([i, j]) => `<img class="wm-tile" alt="" draggable="false" data-src="../img/worldmap/${sua}/${i}_${j}.webp" data-i="${i}" data-j="${j}" style="left:${i * WM.chunkW}px;top:${j * WM.chunkH}px">`).join('');
+  hints.innerHTML = store.wm.hints.filter(h => h.sua === sua && wmView.filters[h.c]).map(h => {
+    const ic = store.wm.icons[h.g];
+    if (!ic) return '';
+    return `<img class="wm-hint" alt="" draggable="false" src="../img/worldmap/hints/${h.g}.webp" title="${esc(`${h.x},${h.y} (${h.n})`)}" style="left:${WM.cw * (h.x + 0.5) + ic[0]}px;top:${WM.ch * (h.y + 0.5) + ic[1]}px;width:${ic[2]}px;height:${ic[3]}px">`;
+  }).join('');
+  store.drawn.wmMarks = store.drawn.wmZone = null;
+  wmRender();
+}
+
+function wmGeom() {
+  const view = $('#wm-view');
+  const W = view?.clientWidth || 0, H = view?.clientHeight || 0, s = wmView.zoom / 100;
+  return {view, W, H, s, tx: W / 2 - wmView.cx * WM.cw * s, ty: H / 2 - wmView.cy * WM.ch * s};
+}
+/** Position, visible clips, grid and the line widths that do not scale with the zoom. */
+function wmRender() {
+  const g = wmGeom();
+  if (!g.W || wmView.cx === null) return;
+  $('#wm-layer').style.transform = `translate(${g.tx.toFixed(1)}px, ${g.ty.toFixed(1)}px) scale(${g.s})`;
+  const x0 = -g.tx / g.s, x1 = (g.W - g.tx) / g.s, y0 = -g.ty / g.s, y1 = (g.H - g.ty) / g.s;
+  for (const img of $('#wm-tiles').children) {
+    if (img.src || !img.dataset.src) continue;
+    const l = img.dataset.i * WM.chunkW, t = img.dataset.j * WM.chunkH;
+    if (l < x1 + WM.chunkW && l + WM.chunkW > x0 - WM.chunkW && t < y1 + WM.chunkH && t + WM.chunkH > y0 - WM.chunkH) img.src = img.dataset.src;
+  }
+  // the grid of the client: one line on each border of a map, over the background, under the rest
+  const grid = $('#wm-grid');
+  if (wmView.filters?.grid) {
+    const w = 1 / g.s, xa = Math.floor(x0 / WM.cw), xb = Math.ceil(x1 / WM.cw), ya = Math.floor(y0 / WM.ch), yb = Math.ceil(y1 / WM.ch);
+    let d = '';
+    for (let k = xa; k <= xb; k++) d += `M${k * WM.cw} ${y0.toFixed(0)}V${y1.toFixed(0)}`;
+    for (let k = ya; k <= yb; k++) d += `M${x0.toFixed(0)} ${k * WM.ch}H${x1.toFixed(0)}`;
+    grid.innerHTML = `<path d="${d}" stroke="${store.wm.colors.grid}" stroke-width="${w}" fill="none" shape-rendering="crispEdges"/>`;
+  } else grid.innerHTML = '';
+  $('#wm-svg').style.setProperty('--w', String(1 / g.s));
+  $('#wm-zoom').value = wmView.zoom;
+}
+
+function wmSetZoom(zoom, at) {
+  zoom = Math.min(100, Math.max(10, Math.round(zoom / 5) * 5));
+  if (zoom === wmView.zoom) return;
+  if (at) { // keep the point under the finger / mouse where it is
+    const g = wmGeom(), px = (at.x - g.tx) / (WM.cw * g.s), py = (at.y - g.ty) / (WM.ch * g.s), s2 = zoom / 100;
+    wmView.cx = px - (at.x - g.W / 2) / (WM.cw * s2);
+    wmView.cy = py - (at.y - g.H / 2) / (WM.ch * s2);
+  }
+  wmView.zoom = zoom;
+  wmSave();
+  wmRender();
+}
+function wmCenter(x, y) { wmView.cx = x + 0.5; wmView.cy = y + 0.5; wmRender(); }
+function wmCenterOnBot(quiet) {
+  const s = current()?.state;
+  if (s?.map && store.wm) {
+    const sua = wmSuaOf(s.map.subArea);
+    if (sua !== undefined && sua !== wmView.sua && store.wm.chunks[sua]) { wmView.sua = sua; const sel = $('#wm-sua'); if (sel) sel.value = sua; wmBuild(); }
+    return wmCenter(s.map.x, s.map.y);
+  }
+  if (!quiet) toast('Position du bot inconnue pour l\'instant.', true);
+  if (wmView.cx === null) { // middle of the map shown
+    const ch = store.wm?.chunks[wmView.sua] || [[0, 0]];
+    wmView.cx = (Math.min(...ch.map(c => c[0])) + Math.max(...ch.map(c => c[0])) + 1) / 2 * 15;
+    wmView.cy = (Math.min(...ch.map(c => c[1])) + Math.max(...ch.map(c => c[1])) + 1) / 2 * 15;
+    wmRender();
+  }
+}
+/** Map coordinates under a point of the view. */
+function wmAt(px, py) {
+  const g = wmGeom();
+  return {x: Math.floor((px - g.tx) / (WM.cw * g.s)), y: Math.floor((py - g.ty) / (WM.ch * g.s))};
+}
+const wmOutline = (sa, cls, style = '') => { const p = store.wm?.subareas?.[sa]?.p; return p ? `<path class="${cls}" d="${p}" fill-rule="evenodd"${style}/>` : ''; };
+
+/** Mouse over the map: the sub-area tinted, its area and name in the labels of the window, the coordinates. */
+function wmHover(p) {
+  const tip = $('#wm-tip');
+  if (!p) {
+    wmView.hover = null;
+    $('#wm-hover').innerHTML = '';
+    $('#wm-area').textContent = $('#wm-subarea').textContent = '';
+    if (tip) tip.hidden = true;
+    return;
+  }
+  const {x, y} = wmAt(p.x, p.y);
+  if (wmView.hover && wmView.hover.x === x && wmView.hover.y === y) return;
+  const sa = wmCell(x, y)[0];
+  wmView.hover = {x, y, sa};
+  const g = wmGeom();
+  tip.textContent = `${x}, ${y}`;
+  tip.style.left = `${g.tx + (x + 0.5) * WM.cw * g.s}px`;
+  tip.style.top = `${g.ty + y * WM.ch * g.s - 6}px`;
+  tip.hidden = false;
+  if (sa === undefined) { $('#wm-hover').innerHTML = ''; $('#wm-area').textContent = $('#wm-subarea').textContent = ''; return; }
+  const name = store.wm.subareas[sa]?.n || '';
+  $('#wm-area').textContent = `Zone : ${wmArea(sa)?.n || '?'}`;
+  $('#wm-subarea').textContent = name.startsWith('//') ? '' : name; // "//…": a name the client does not show
+  $('#wm-hover').innerHTML = wmOutline(sa, 'wm-over', ` fill="${store.wm.colors.subarea}"`);
+}
+
+function wmPick(x, y, sa) {
+  const list = wmCell(x, y);
+  wmView.pick = {x, y, sa: sa ?? list[0], list, sua: wmView.sua};
+  $('#wm-pick').innerHTML = wmView.pick.sa !== undefined ? wmOutline(wmView.pick.sa, 'wm-picked') : '';
+  wmPickPanel(current());
+}
+
+function wireWorld() {
+  const view = $('#wm-view'), nav = $('#wm-nav');
+  const pointers = new Map();
+  let drag = null;
+  const local = e => { const r = view.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+  view.addEventListener('pointerdown', e => {
+    if (e.button > 0 || !store.wm) return;
+    view.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, local(e));
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; drag = {pinch: Math.hypot(a.x - b.x, a.y - b.y), zoom: wmView.zoom, moved: true}; return; }
+    drag = {start: local(e), cx: wmView.cx, cy: wmView.cy, moved: false};
+  });
+  view.addEventListener('pointermove', e => {
+    const p = local(e);
+    if (!drag) { if (e.pointerType === 'mouse') wmHover(p); return; }
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    if (drag.pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      wmSetZoom(drag.zoom * Math.hypot(a.x - b.x, a.y - b.y) / drag.pinch, {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+      return;
+    }
+    if (drag.pinch) return;
+    const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    if (wmView.mode !== 'move' && !drag.moved && e.pointerType === 'mouse') return; // the other tools act on a click
+    drag.moved = true;
+    view.classList.add('dragging');
+    const s = wmView.zoom / 100;
+    wmView.cx = drag.cx - dx / (WM.cw * s);
+    wmView.cy = drag.cy - dy / (WM.ch * s);
+    wmRender();
+    wmHover(null);
+  });
+  const end = e => {
+    pointers.delete(e.pointerId);
+    if (!drag) return;
+    const was = drag;
+    if (pointers.size) { if (was.pinch) drag = {start: [...pointers.values()][0], cx: wmView.cx, cy: wmView.cy, moved: true}; return; }
+    drag = null;
+    view.classList.remove('dragging');
+    if (was.moved || e.type === 'pointercancel') return;
+    const p = local(e), {x, y} = wmAt(p.x, p.y);
+    if (wmView.mode === 'zoom+' || wmView.mode === 'zoom-') return wmSetZoom(wmView.zoom + (wmView.mode === 'zoom+' ? 5 : -5), p);
+    if (wmView.mode === 'select') { wmView.flag = {x, y, sua: wmView.sua}; store.drawn.wmMarks = null; updateWorld(current()); }
+    wmPick(x, y);
+    if (e.pointerType !== 'mouse') { wmView.hover = null; wmHover(p); }
+  };
+  view.addEventListener('pointerup', end);
+  view.addEventListener('pointercancel', end);
+  view.addEventListener('pointerleave', e => { if (!drag && e.pointerType === 'mouse') wmHover(null); });
+  view.addEventListener('wheel', e => { e.preventDefault(); wmSetZoom(wmView.zoom + (e.deltaY < 0 ? 5 : -5), local(e)); }, {passive: false});
+  // the border of the navigator: 8 zones that move the map by one map, their arrow turns orange
+  nav.addEventListener('click', e => {
+    const d = e.target.closest('[data-dir]')?.dataset.dir;
+    if (!d || wmView.cx === null) return;
+    wmView.cx += WM.dirs[d][0]; wmView.cy += WM.dirs[d][1];
+    wmRender();
+  });
+  $('#wm-box').addEventListener('click', e => {
+    const tool = e.target.closest('[data-wm]')?.dataset.wm;
+    if (tool === 'center') return wmCenterOnBot();
+    if (tool) {
+      wmView.mode = tool;
+      $('#wm-box').querySelectorAll('[data-wm]').forEach(b => b.classList.toggle('on', b.dataset.wm === tool));
+      view.dataset.mode = tool;
+      return;
+    }
+    const f = e.target.closest('[data-filter]')?.dataset.filter;
+    if (f) {
+      wmView.filters[f] = !wmView.filters[f];
+      e.target.closest('[data-filter]').classList.toggle('on', wmView.filters[f]);
+      wmSave();
+      if (f === 'grid') wmRender(); else wmBuild();
+    }
+  });
+  $('#wm-zoom').addEventListener('input', e => wmSetZoom(Number(e.target.value)));
+  $('#wm-sua').addEventListener('change', e => {
+    wmView.sua = Number(e.target.value);
+    wmView.cx = null; wmView.pick = null; $('#wm-pick').innerHTML = '';
+    wmBuild();
+    const s = current()?.state;
+    if (s?.map && wmSuaOf(s.map.subArea) === wmView.sua) wmCenter(s.map.x, s.map.y); else { wmView.cx = null; wmCenterOnBot(true); }
+    wmPickPanel(current());
+  });
+  $('#wmp').addEventListener('click', e => wmPanelAction(e));
+  $('#wmz').addEventListener('click', e => wmPanelAction(e));
+  view.dataset.mode = wmView.mode;
+  $('#wm-box').querySelectorAll('[data-wm]').forEach(b => b.classList.toggle('on', b.dataset.wm === wmView.mode));
+  new ResizeObserver(() => wmRender()).observe(view);
+}
+
+/** Bot, route, destination, flag and farming zone over the map (redrawn when they change). */
+function updateWorld(b) {
+  if (!$('#wm-view') || !store.wm || !b) return;
+  const s = b.state || {}, o = s.options || {}, sua = wmView.sua;
+  const zone = o.zoneSubAreas || [];
+  const zoneKey = `${sua}|${zone.join(',')}`;
+  if (store.drawn.wmZone !== zoneKey) {
+    store.drawn.wmZone = zoneKey;
+    const set = new Set(zone), rects = [];
+    if (set.size) for (const [key, list] of Object.entries(store.wm.cells)) {
+      const [ks, x, y] = key.split('_').map(Number);
+      if (ks === sua && list.some(id => set.has(id))) rects.push(`<rect x="${x * WM.cw}" y="${y * WM.ch}" width="${WM.cw}" height="${WM.ch}"/>`);
+    }
+    $('#wm-zone').innerHTML = rects.length ? `<g class="wm-zone-cells">${rects.join('')}</g>${zone.map(id => wmOutline(id, 'wm-zone-line')).join('')}` : '';
+  }
+  const here = s.map && wmSuaOf(s.map.subArea) === sua ? s.map : null;
+  const route = (s.route || []).filter(m => m.x !== undefined);
+  const flag = wmView.flag?.sua === sua ? wmView.flag : null;
+  const marksKey = JSON.stringify([sua, here && [here.x, here.y], route.map(m => [m.x, m.y]), flag && [flag.x, flag.y]]);
+  if (store.drawn.wmMarks !== marksKey) {
+    store.drawn.wmMarks = marksKey;
+    const c = m => `${(m.x + 0.5) * WM.cw},${(m.y + 0.5) * WM.ch}`;
+    $('#wm-route').innerHTML = here && route.length ? `<polyline class="wm-route" points="${[here, ...route].map(c).join(' ')}"/>${route.map(m => `<circle class="wm-step" cx="${(m.x + 0.5) * WM.cw}" cy="${(m.y + 0.5) * WM.ch}" r="3"/>`).join('')}` : '';
+    // UI_MapExplorerSelectRectangle: the player's map, red at 50 %
+    $('#wm-bot').innerHTML = here ? `<rect class="wm-here" x="${here.x * WM.cw}" y="${here.y * WM.ch}" width="${WM.cw}" height="${WM.ch}" fill="${store.wm.colors.here}" fill-opacity=".5"><title>${esc(`${nameOf(b)} [${here.x},${here.y}]`)}</title></rect>` : '';
+    const f = store.wm.flag, flagImg = (m, color, title) => f ? `<img class="wm-flag" alt="" draggable="false" src="../img/worldmap/ui/flag-${color}.webp" title="${esc(title)}" style="left:${(m.x + 0.5) * WM.cw + f[0]}px;top:${(m.y + 0.5) * WM.ch + f[1]}px;width:${f[2]}px;height:${f[3]}px">` : '';
+    const dest = route[route.length - 1];
+    $('#wm-marks').innerHTML = (dest ? flagImg(dest, 'red', `Destination du bot [${dest.x},${dest.y}]`) : '') + (flag ? flagImg(flag, 'blue', `Drapeau [${flag.x},${flag.y}]`) : '');
+  }
+  wmZonePanel(b);
+  if (wmView.pick) wmPickPanel(b);
+}
+
+/** Monsters of sub-areas: "Bouftou 4-12" rows, against the bot's level. */
+function wmMobs(ids, level) {
+  const mobs = new Map();
+  for (const sa of ids) for (const [id, min, max, aggro] of store.wm.stats?.[sa]?.mobs || []) {
+    const r = mobs.get(id) || [id, min, max, aggro];
+    r[1] = Math.min(r[1], min); r[2] = Math.max(r[2], max);
+    mobs.set(id, r);
+  }
+  const list = [...mobs.values()].sort((a, c) => a[1] - c[1]);
+  if (!list.length) return '<p class="muted" style="margin:0">Aucun monstre à combattre ici.</p>';
+  const cls = (min, max) => !level ? '' : min > level + 10 ? 'hard' : max > level + 10 ? 'mixed' : 'ok';
+  return `<div class="wm-mobs">${list.map(([id, min, max, aggro]) => `<div class="wm-mob ${cls(min, max)}" title="${esc(store.wm.monsters[id] || '')}${aggro ? ' — agressif' : ''}">
+      ${monsterImg(id) ? `<img src="${monsterImg(id)}" alt="" loading="lazy">` : '<span class="ms">pets</span>'}<span>${esc(store.wm.monsters[id] || `#${id}`)}</span><b>${min === max ? min : `${min}-${max}`}</b>${aggro ? '<i class="ms" title="agressif">bolt</i>' : ''}</div>`).join('')}</div>`;
+}
+function wmLevels(ids) {
+  let min = Infinity, max = 0, maps = 0, fights = 0;
+  for (const sa of ids) {
+    const st = store.wm.stats?.[sa];
+    if (!st) continue;
+    maps += st.m; fights += st.f;
+    for (const m of st.mobs) { min = Math.min(min, m[1]); max = Math.max(max, m[2]); }
+  }
+  return {min: max ? min : null, max: max || null, maps, fights};
+}
+function wmVerdict(lv, level) {
+  if (!level || lv.max === null) return '';
+  if (lv.min > level + 10) return `<p class="wm-warn bad">Monstres trop forts pour lui (niveau ${level}) : il n'attaque que les groupes dont le plus fort ne dépasse pas le niveau ${level + 10}, et s'il pense gagner.</p>`;
+  if (lv.max > level + 10) return `<p class="wm-warn">Une partie des monstres est trop forte pour lui (niveau ${level}) : il choisira les groupes à sa mesure.</p>`;
+  return '';
+}
+
+function wmZonePanel(b) {
+  const el = $('#wmz');
+  if (!el) return;
+  const s = b.state || {}, o = s.options || {}, running = b.meta.running;
+  const subs = o.zoneSubAreas || [], z = s.zone;
+  const supported = o.zoneSubAreas !== undefined; // bots started before the world map do not know this option
+  let html;
+  if (!running) html = '<p class="muted" style="margin:0">Le bot est arrêté : relance-le pour changer sa zone de farm.</p>';
+  else if (!supported) html = `<p class="wm-warn">Ce bot a été lancé avant la carte du monde : arrête-le puis relance-le pour pouvoir lui donner une zone de farm.</p>`;
+  else if (subs.length) {
+    const lv = wmLevels(subs);
+    const where = z?.unreachable ? `<p class="wm-warn bad">Aucun chemin à pied depuis [${z.unreachable.x},${z.unreachable.y}] : il faut un zaap, un bateau ou un PNJ. Envoie-le plus près ou choisis une autre zone.</p>`
+      : z?.inside ? `<p class="wm-state ok"><span class="ms">agriculture</span>Il farme dans la zone.</p>`
+      : `<p class="wm-state"><span class="ms">route</span>Il s'y rend${(s.route || []).length ? ` : encore ${s.route.length} carte(s)` : ''}.</p>`;
+    html = `<div class="chips wm-zone-chips">${subs.map(id => `<button type="button" class="chip on" data-wmz-remove="${id}" title="Retirer de la zone">${esc(wmName(id))} ×</button>`).join('')}</div>
+      ${where}
+      <p class="muted small" style="margin:6px 0">${fmt(lv.maps)} carte(s), ${fmt(lv.fights)} avec des monstres${lv.max ? ` · niveaux ${lv.min} à ${lv.max}` : ''}${s.level ? ` · lui : niveau ${s.level}` : ''}</p>
+      ${wmVerdict(lv, s.level)}
+      ${wmMobs(subs, s.level)}
+      <div class="row" style="margin-top:10px"><button class="btn" type="button" data-wmz="show"><span class="ms">center_focus_strong</span>Voir sur la carte</button><button class="btn danger" type="button" data-wmz="clear"><span class="ms">close</span>Retirer la zone</button></div>`;
+  } else if (o.zoneCenter) html = `<p style="margin:0">Il reste autour de <b>${esc(o.zoneCenter)}</b> (rayon ${o.zoneRadius ?? 3} cartes, onglet Réglages).</p><p class="hint">Choisis une sous-zone sur la carte puis « Farmer ici » pour le remplacer.</p>`;
+  else html = '<p class="muted" style="margin:0">Aucune : il chasse partout, sur les cartes de son niveau. Touche une sous-zone sur la carte puis « Farmer ici ».</p>';
+  const meta = $('#wmz-meta');
+  if (meta) meta.textContent = subs.length ? `${subs.length} sous-zone(s)` : '';
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+
+function wmPickPanel(b) {
+  const el = $('#wmp');
+  if (!el || !store.wm) return;
+  const p = wmView.pick;
+  if (!p) return;
+  const s = b?.state || {}, o = s.options || {}, running = !!b?.meta.running, supported = o.zoneSubAreas !== undefined;
+  const subs = o.zoneSubAreas || [], sa = p.sa;
+  const title = sa !== undefined ? wmName(sa) : 'Hors des zones connues';
+  $('#wmp-title').textContent = title;
+  let html = `<p class="muted small" style="margin:0 0 8px">[${p.x},${p.y}]${sa !== undefined ? ` · ${esc(wmArea(sa)?.n || '')}` : ''}</p>`;
+  if (p.list.length > 1) html += `<div class="chips wm-alt">${p.list.map(id => `<button type="button" class="chip${id === sa ? ' on' : ''}" data-wmp-sa="${id}">${esc(wmName(id))}</button>`).join('')}</div>`;
+  if (sa !== undefined) {
+    const lv = wmLevels([sa]), st = store.wm.stats?.[sa];
+    html += st ? `<p class="muted small" style="margin:6px 0">${fmt(st.m)} carte(s), ${fmt(st.f)} avec des monstres${lv.max ? ` · niveaux ${lv.min} à ${lv.max}` : ''}</p>` : '<p class="wm-warn">Aucune carte de cette sous-zone sur le serveur : le bot ne peut pas y aller.</p>';
+    if (st) html += wmVerdict(lv, s.level) + wmMobs([sa], s.level);
+    const inZone = subs.includes(sa), can = running && supported && !!st;
+    html += `<div class="row" style="margin-top:10px">
+      <button class="btn primary" type="button" data-wmp="farm" ${can && !(inZone && subs.length === 1) ? '' : 'disabled'}><span class="ms">agriculture</span>Farmer ici</button>
+      ${subs.length && !inZone ? `<button class="btn" type="button" data-wmp="add" ${can ? '' : 'disabled'}><span class="ms">add</span>Ajouter à la zone</button>` : ''}
+      ${inZone ? `<button class="btn" type="button" data-wmp="remove" ${running ? '' : 'disabled'}><span class="ms">remove</span>Retirer de la zone</button>` : ''}
+    </div>`;
+  }
+  html += `<div class="row" style="margin-top:8px"><button class="btn" type="button" data-wmp="goto" ${running ? '' : 'disabled'}><span class="ms">near_me</span>Y aller [${p.x},${p.y}]</button></div>`;
+  if (running && !supported) html += '<p class="hint">Relance le bot pour pouvoir lui donner une zone de farm.</p>';
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+
+async function wmSetZone(subs) {
+  const b = current();
+  if (!b?.meta.running) return toast('Le bot doit tourner pour changer sa zone de farm.', true);
+  subs = [...new Set(subs)];
+  const label = subs.map(wmName).join(', ').slice(0, 200);
+  try {
+    await api(`/api/bots/${encodeURIComponent(b.meta.key)}/set`, {method: 'POST', body: {options: {zoneSubAreas: subs, zoneLabel: subs.length ? label : null, zoneCenter: null}}});
+    toast(subs.length ? `Zone de farm : ${label}.` : 'Zone de farm retirée : il chasse partout.');
+  } catch (x) { toast(x.message, true); }
+}
+function wmPanelAction(e) {
+  const t = e.target.closest('button');
+  if (!t) return;
+  const b = current(), subs = b?.state?.options?.zoneSubAreas || [], p = wmView.pick;
+  if (t.dataset.wmpSa !== undefined) return wmPick(p.x, p.y, Number(t.dataset.wmpSa));
+  if (t.dataset.wmzRemove !== undefined) return wmSetZone(subs.filter(id => id !== Number(t.dataset.wmzRemove)));
+  const a = t.dataset.wmp || t.dataset.wmz;
+  if (a === 'farm') return wmSetZone([p.sa]);
+  if (a === 'add') return wmSetZone([...subs, p.sa]);
+  if (a === 'remove') return wmSetZone(subs.filter(id => id !== p.sa));
+  if (a === 'clear') return wmSetZone([]);
+  if (a === 'goto') return sendGoto(`${p.x},${p.y}`);
+  if (a === 'show') { // the middle of the zone's maps in the superarea shown
+    const set = new Set(subs), pts = Object.entries(store.wm.cells).filter(([, l]) => l.some(id => set.has(id))).map(([k]) => k.split('_').map(Number));
+    if (!pts.length) return;
+    const sua = pts[0][0];
+    if (sua !== wmView.sua) { wmView.sua = sua; $('#wm-sua').value = sua; wmBuild(); }
+    const own = pts.filter(q => q[0] === sua);
+    wmCenter(Math.round(own.reduce((n, q) => n + q[1], 0) / own.length), Math.round(own.reduce((n, q) => n + q[2], 0) / own.length));
+  }
+}
+
 // --- Fight ------------------------------------------------------------------------------------------------------------
 function fightTokens(map, f) {
   let html = '';
@@ -873,7 +1627,7 @@ async function updateFight(b) {
   const fighters = [...f.fighters].sort((a, c) => (a.team === mine ? 0 : 1) - (c.team === mine ? 0 : 1) || a.dead - c.dead);
   $('#fighters').innerHTML = fighters.map(x => {
     const [cls, sex] = x.me ? classOf(s.gfx) : [null, 0];
-    const img = x.me ? classIcon(cls, sex) : monsterImg(x.template);
+    const img = x.me ? classIcon(cls, sex) : x.classId ? classIcon(x.classId, x.sex) : monsterImg(x.template);
     return `<div class="fighter${f.current === x.id ? ' turn' : ''}${x.dead ? ' dead' : ''}">
       ${img ? `<img src="${img}" alt="">` : '<span class="avatar" style="width:38px;height:38px"><span class="ms">person</span></span>'}
       <div style="min-width:0"><div class="fname team-${x.team === mine ? 0 : 1}">${x.me ? '★ ' : ''}${esc(x.name)}${x.summon ? ' <span class="muted">(invocation)</span>' : ''}</div>
@@ -882,6 +1636,1225 @@ async function updateFight(b) {
     </div>`;
   }).join('');
   $('#feed').innerHTML = f.feed.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('') || '<p class="muted" style="margin:0">Placement…</p>';
+}
+
+// --- Crafting (Atelier tab) -----------------------------------------------------------------------------------------------
+// Pick an item: the plan of the game data (job and job level, ingredients, what the bag holds, auction house within a
+// budget, monsters that drop the rest, /api/craft/plan), then the bot does it (order "craft", lib/crafting.mjs).
+const HOW = {sac: ['inventory_2', 'dans le sac'], acheter: ['shopping_cart', 'à acheter'], droper: ['swords', 'à droper'], fabriquer: ['handyman', 'à fabriquer'], introuvable: ['help', 'introuvable']};
+const JOB_STATUS = {ok: 'ok', 'à apprendre': 'à apprendre (.metier)', 'à monter': 'à monter (automatique)', bloqué: 'refusé par le serveur', inconnu: '?'};
+// The way up of a job too low for the recipe (craft.mjs trainingPlan), as the bot will do it: what the bag gives, the
+// whole crafts the budget buys at the auction house, and what is hunted for (monsters, fights, hours) — said before the
+// launch, so that a budget never looks like it pays for more than it does.
+const hoursText = h => (h >= 48 ? `${fmt(Math.round(h))} h (${fmt(Math.round(h / 24))} jours de farm sans arrêt)` : h >= 1.5 ? `${String(Math.round(h * 10) / 10).replace('.', ',')} h` : `${Math.max(1, Math.round(h * 60))} min`);
+const HOW_STEP = {sac: 'sac', hdv: 'HDV', farm: 'farm'};
+function trainLine(j) {
+  const t = j.train;
+  if (!t) return '';
+  const steps = t.steps.map(s => `${s.from}→${s.to} : ${fmt(s.crafts)} × ${esc(s.name)} (${HOW_STEP[s.how] || s.how}${s.cost ? `, ${kamas(s.cost)}` : ''})`).join(' · ');
+  const hunts = (t.hunts || []).map(h => `${h.drops.map(d => `${fmt(d.units)} ${esc(d.name)} (${d.rate} %)`).join(' + ')} sur ${esc(h.name)} niv. ${h.min}${h.max > h.min ? `-${h.max}` : ''}`).join(' ; ');
+  const rows = [];
+  if (t.fromBag) rows.push(`<li><span class="ms">inventory_2</span><b>${fmt(t.fromBag)}</b> avec ce que le sac contient déjà.</li>`);
+  if (t.bought) rows.push(`<li><span class="ms">shopping_cart</span><b>${fmt(t.bought)}</b> achetées à l'HDV pour <b>${kamas(t.cost)}</b> — seulement des fabrications complètes (tous les ingrédients ou rien), fabriquées aussitôt.</li>`);
+  if (t.farmed) rows.push(`<li class="farm"><span class="ms">swords</span><b>${fmt(t.farmed)}</b> en farm, sans dépenser : environ <b>${fmt(t.fights)} combats, ${hoursText(t.hours)}</b>.${hunts ? ` <span class="muted">${hunts}.</span>` : ''}</li>`);
+  const stuck = t.ok ? '' : `<p class="cr-train bad"><span class="ms">block</span>Elle se bloque au niveau ${t.stuck} : ensuite, aucune recette de ${esc(j.name)} n'est à sa portée (rien de complet à l'HDV dans le budget, et les ressources tombent de monstres trop forts ou hors d'atteinte pour lui).</p>`;
+  const all = t.allHdv ? `<p class="muted small">Tout acheter à l'HDV coûterait environ ${kamas(t.allHdv.cost)} aux prix les plus bas d'aujourd'hui${t.allHdv.ok ? '' : ' (pour la partie qui a un prix)'} — le stock en vente ne suffit pas.</p>` : '';
+  return `<div class="cr-train"><p><span class="ms">trending_up</span><b>Montée de ${esc(j.name)} ${j.level || 1} → ${j.levelNeeded} : environ ${fmt(t.crafts)} fabrications.</b></p>
+    <ul class="cr-ways">${rows.join('')}</ul>${stuck}
+    ${steps ? `<p class="muted small">Dans l'ordre : ${steps}.</p>` : ''}${all}</div>`;
+}
+/** What the launch button and the notice above it say: the truth of the plan (impossible, blocked, hunting hours). */
+function planVerdict(pl) {
+  const trains = pl.jobs.map(j => j.train).filter(Boolean);
+  const farmed = trains.reduce((a, t) => a + (t.farmed || 0), 0), hours = trains.reduce((a, t) => a + (t.hours || 0), 0), fights = trains.reduce((a, t) => a + (t.fights || 0), 0);
+  const stuck = pl.jobs.find(j => j.train && !j.train.ok);
+  if (pl.unobtainable.length) return {block: true, label: 'Fabrication impossible pour l\'instant', note: `<div class="notice bad"><b>Impossible à terminer pour l'instant.</b> ${esc(pl.unobtainable.join(', '))} : ni à l'HDV dans ton budget, ni en drop sur des monstres à sa portée. Le bot ne dépenserait rien et s'arrêterait aussitôt.</div>`};
+  if (stuck) return {block: true, label: 'Montée de métier impossible pour l\'instant', note: `<div class="notice bad"><b>La montée de ${esc(stuck.name)} se bloque au niveau ${stuck.train.stuck}.</b> Le bot ne commence pas une montée qu'il ne peut pas finir : rien ne serait acheté.</div>`};
+  if (farmed) return {label: `Lancer : achats puis farm (≈ ${hoursText(hours)})`, note: `<div class="notice"><b>Ton budget ne paie pas toute la montée de métier.</b> Il sert à aller plus vite : le bot achète ce qu'il peut compléter, puis <b>farme le reste gratuitement</b> (${fmt(farmed)} fabrications, environ ${fmt(fights)} combats, ${hoursText(hours)}) et fabrique série après série. Il ne s'arrête pas quand le budget est épuisé.</div>`};
+  return {label: 'Lancer la fabrication', note: ''};
+}
+function renderCraft(el) {
+  const s = current()?.state || {};
+  const mode = store.craftMode || 'item';
+  el.innerHTML = `<div class="tab grid-2">
+    <div class="panel card"><h3>Fabriquer <span class="muted" id="cr-meta"></span></h3>
+      <div class="cr-mode-tabs chips">
+        <button type="button" class="chip ${mode === 'item' ? 'on' : ''}" data-cr-mode="item"><span class="ms">build</span>Objet unique</button>
+        <button type="button" class="chip ${mode === 'set' ? 'on' : ''}" data-cr-mode="set"><span class="ms">shield</span>Panoplie</button>
+      </div>
+      <form id="cr-form" class="form-grid cr-form">
+        <div id="cr-item-fields" class="form-grid cr-form" style="${mode === 'item' ? 'display:contents;' : 'display:none;'}">
+          <label class="field cr-item"><span>Objet</span><input type="text" id="cr-item" list="cr-items" placeholder="nom de l'objet à fabriquer" autocomplete="off" value="${esc(store.craftPick?.name || '')}"></label>
+          <label class="field"><span>Quantité</span><input type="number" id="cr-qty" min="1" max="1000" step="1" value="${store.craftPick?.qty || 1}"></label>
+        </div>
+        <div id="cr-set-fields" class="form-grid cr-form" style="${mode === 'set' ? 'display:contents;' : 'display:none;'}">
+          <label class="field cr-item"><span>Panoplie</span><input type="text" id="cr-set" list="cr-sets" placeholder="nom de la panoplie" autocomplete="off" value="${esc(store.craftSetPick?.name || '')}"></label>
+          <div id="cr-set-box" class="cr-item" style="grid-column: 1 / -1;"></div>
+        </div>
+        <label class="field"><span>Budget HDV (kamas)</span><input type="number" id="cr-budget" min="0" step="1000" value="${store.craftBudget ?? (store.craftPick?.budget ?? Math.min(100000, s.kamas || 100000))}"></label>
+        <div class="row"><button class="btn" type="submit"><span class="ms">calculate</span>Calculer le plan</button></div>
+      </form>
+      <datalist id="cr-items"></datalist>
+      <datalist id="cr-sets"></datalist>
+      <div id="cr-plan"><p class="hint">Choisis un objet ou une panoplie : le plan détaille les métiers nécessaires, ce que le sac contient déjà, ce que le bot achète à l'hôtel de vente (dans ton budget) et quels monstres lâchent le reste. Puis « Lancer » : il fait tout, étape par étape.</p></div></div>
+    <div class="tab">
+      <div class="panel card"><h3>En cours <span class="muted" id="cr-run-meta"></span></h3><div id="cr-run"></div></div>
+      <div class="panel card"><h3>Ses métiers</h3><div id="cr-jobs"></div></div>
+    </div></div>`;
+  loadCraftItems();
+  loadCraftSets();
+  el.querySelectorAll('[data-cr-mode]').forEach(btn => btn.addEventListener('click', () => {
+    store.craftMode = btn.dataset.crMode;
+    el.querySelectorAll('[data-cr-mode]').forEach(b => b.classList.toggle('on', b === btn));
+    const ifields = $('#cr-item-fields'), sfields = $('#cr-set-fields');
+    if (ifields) ifields.style.display = store.craftMode === 'item' ? 'contents' : 'none';
+    if (sfields) sfields.style.display = store.craftMode === 'set' ? 'contents' : 'none';
+  }));
+  const setIn = $('#cr-set');
+  if (setIn) {
+    setIn.addEventListener('input', () => onSetSelect(setIn.value));
+    setIn.addEventListener('change', () => onSetSelect(setIn.value));
+  }
+  if (store.craftSetPick) updateSetBox(store.craftSetPick);
+  $('#cr-form').addEventListener('submit', e => { e.preventDefault(); craftPlan(); });
+  $('#cr-plan').addEventListener('click', e => { if (e.target.closest('[data-cr-start]')) craftStart(); });
+  $('#cr-run').addEventListener('click', e => { if (e.target.closest('[data-cr-stop]') && confirm('Arrêter la fabrication en cours ?')) craftCmd({action: 'stop'}, 'Fabrication arrêtée.'); });
+  if (store.craftPlan) drawPlan(store.craftPlan);
+}
+async function loadCraftItems() {
+  store.craftItems ||= await api('/api/craft/items').catch(x => { toast(x.message, true); return null; });
+  const dl = $('#cr-items');
+  if (!dl || !store.craftItems) return;
+  dl.innerHTML = store.craftItems.items.map(([, name, lvl, , ok]) => `<option value="${esc(name)}">niv. ${lvl}${ok === 0 ? ' · atelier non géré sur Draco' : ''}</option>`).join('');
+  const playable = store.craftItems.items.filter(x => x[4] !== 0).length;
+  $('#cr-meta').textContent = `${fmt(store.craftItems.items.length)} recettes, ${fmt(playable)} faisables sur Draco`;
+  updateCraft(current());
+}
+async function loadCraftSets() {
+  store.craftSets ||= await api('/api/craft/sets').catch(x => { toast(x.message, true); return null; });
+  const dl = $('#cr-sets');
+  if (!dl || !store.craftSets) return;
+  dl.innerHTML = store.craftSets.sets.map(s => `<option value="${esc(s.name)}">niv. ${s.level} · ${s.craftable}/${s.count} fabricables</option>`).join('');
+}
+function onSetSelect(v) {
+  v = (v || '').trim().toLowerCase();
+  if (!v || !store.craftSets) return;
+  const s = store.craftSets.sets.find(x => x.name.toLowerCase() === v) || store.craftSets.sets.find(x => x.name.toLowerCase().startsWith(v)) || store.craftSets.sets.find(x => x.name.toLowerCase().includes(v));
+  if (!s) return;
+  store.craftSetPick = s;
+  updateSetBox(s);
+}
+function updateSetBox(s) {
+  const box = $('#cr-set-box');
+  if (!box || !s) return;
+  box.innerHTML = `<div class="muted small" style="margin-bottom:4px">Pièces de la ${esc(s.name)} (niveau ${s.level}) :</div>
+    <div class="cr-set-pieces">
+      ${s.pieces.map(p => `<label class="cr-set-piece ${p.craftable ? '' : 'uncraftable'}">
+        <input type="checkbox" data-set-piece="${p.id}" ${p.craftable ? 'checked' : ''} ${p.craftable ? '' : 'disabled'}>
+        ${itemIcon(p.id) ? `<img src="${itemIcon(p.id)}" alt="">` : ''}
+        <span>${esc(p.name)} <b class="muted">niv. ${p.level}</b>${p.craftable ? '' : ' <i class="bad">(pas de recette)</i>'}</span>
+      </label>`).join('')}
+    </div>`;
+}
+async function craftPlan() {
+  const b = current();
+  if (!b) return;
+  const mode = store.craftMode || 'item';
+  const budget = Math.max(0, Number($('#cr-budget')?.value) || 0);
+  store.craftBudget = budget;
+  if (mode === 'set') {
+    if (!store.craftSets) await loadCraftSets();
+    const setIn = $('#cr-set')?.value.trim();
+    if (!store.craftSetPick || store.craftSetPick.name.toLowerCase() !== (setIn || '').toLowerCase()) onSetSelect(setIn);
+    const s = store.craftSetPick;
+    if (!s) return toast('Panoplie introuvable.', true);
+    const checked = [...document.querySelectorAll('[data-set-piece]:checked')].map(cb => Number(cb.dataset.setPiece));
+    if (!checked.length) return toast('Coche au moins une pièce de la panoplie.', true);
+    const items = checked.map(template => ({template, qty: 1}));
+    store.craftPick = {mode: 'set', setName: s.name, items, budget};
+    $('#cr-plan').innerHTML = '<p class="muted">Calcul du plan de la panoplie…</p>';
+    if (!store.wm) loadWorldmap().catch(() => {});
+    try {
+      store.craftPlan = await api(`/api/craft/plan?bot=${encodeURIComponent(b.meta.key)}`, {
+        method: 'POST',
+        body: {items, budget}
+      });
+      drawPlan(store.craftPlan);
+    } catch (x) { $('#cr-plan').innerHTML = `<div class="notice bad">${esc(x.message)}</div>`; }
+  } else {
+    if (!store.craftItems) return;
+    const v = $('#cr-item').value.trim().toLowerCase();
+    const it = store.craftItems.items.find(x => x[1].toLowerCase() === v) || store.craftItems.items.find(x => x[1].toLowerCase().startsWith(v)) || store.craftItems.items.find(x => x[1].toLowerCase().includes(v));
+    if (!it) return toast('Objet introuvable (ou sans recette).', true);
+    store.craftPick = {mode: 'item', id: it[0], name: it[1], qty: Math.max(1, Number($('#cr-qty').value) || 1), budget};
+    $('#cr-item').value = it[1];
+    $('#cr-plan').innerHTML = '<p class="muted">Calcul du plan…</p>';
+    if (!store.wm) loadWorldmap().catch(() => {});
+    try {
+      store.craftPlan = await api(`/api/craft/plan?bot=${encodeURIComponent(b.meta.key)}&item=${it[0]}&qty=${store.craftPick.qty}&budget=${budget}`);
+      drawPlan(store.craftPlan);
+    } catch (x) { $('#cr-plan').innerHTML = `<div class="notice bad">${esc(x.message)}</div>`; }
+  }
+}
+const saName = id => (store.wm?.subareas?.[id]?.n || `sous-zone ${id}`).replace(/^\/\//, '');
+function drawPlan(pl) {
+  const el = $('#cr-plan');
+  if (!el) return;
+  if (pl.error) { el.innerHTML = `<div class="notice bad">${esc(pl.error)}</div>`; return; }
+  const ico = t => (itemIcon(t) ? `<img src="${itemIcon(t)}" alt="" loading="lazy">` : '<span class="ms">inventory_2</span>');
+  const node = (n, depth) => {
+    const [icon, label] = HOW[n.how] || ['help', n.how];
+    const drop = n.how === 'droper' && n.drops?.[0];
+    return `<div class="cr-node how-${n.how}" style="--d:${depth}">
+        <span class="ico">${ico(n.template)}</span>
+        <div class="cr-txt"><b>${fmt(n.qty)} × ${esc(n.name)}</b>
+          <span>${n.have ? `${fmt(n.have)} dans le sac · ` : ''}<span class="ms">${icon}</span>${label}${n.how === 'acheter' && n.hdv ? ` · ${kamas(n.hdv.unit)}/u, ${kamas(n.hdv.total)}` : ''}${drop ? ` · ${esc(drop.name)} niv. ${drop.min}-${drop.max} (${drop.rate} %${drop.ceil > 100 ? `, prospection ${drop.ceil}` : ''}) — ${esc(drop.subAreas.slice(0, 2).map(a => saName(a.id)).join(', '))}` : ''}${n.how === 'fabriquer' && n.recipe ? ` · ${esc(n.recipe.jobName)} niv. ${n.recipe.levelNeeded}` : ''}${n.why && n.how !== 'sac' ? ` · ${esc(n.why)}` : ''}</span></div>
+      </div>${n.how === 'fabriquer' && n.recipe?.ingredients ? n.recipe.ingredients.map(c => node(c, depth + 1)).join('') : ''}`;
+  };
+  const verdict = planVerdict(pl);
+  const isLot = Array.isArray(pl.items) && pl.items.length > 0;
+  const title = isLot ? (store.craftPick?.setName ? `Panoplie ${esc(store.craftPick.setName)} (${pl.items.length} objets)` : `Lot de ${pl.items.length} objets`) : `${fmt(pl.qty)} × ${esc(pl.name)}`;
+  const headIcon = isLot ? ico(pl.items[0]?.template) : ico(pl.template);
+  const skippedHtml = (pl.skipped || []).length ? `<div class="notice" style="margin:6px 0"><b>${pl.skipped.length} objet(s) écarté(s) du lot :</b> ${pl.skipped.map(s => `${esc(s.name)} <span class="muted">(${esc(s.why)})</span>`).join(' · ')}.<br>Le bot fabrique les autres sans dépenser pour ceux-là.</div>` : '';
+  const treeHtml = isLot ?
+    pl.items.map(it => `<div class="cr-lot-item" style="margin-top:8px">
+      <div style="font-weight:600;font-size:13px;margin-bottom:4px"><span class="ms" style="font-size:16px;vertical-align:-3px;color:var(--gold)">check_circle</span> ${fmt(it.qty)} × ${esc(it.name)}</div>
+      ${node(it.tree, 0)}
+    </div>`).join('') :
+    node(pl.tree, 0);
+
+  el.innerHTML = `<div class="cr-head">${headIcon}<div><b>${title}</b>
+      <span>${pl.jobs.map(j => `<span class="pill ${j.status === 'ok' ? 'st-chasse' : j.status === 'à apprendre' ? 'st-pause' : 'st-erreur'}">${esc(j.name)} niv. ${j.levelNeeded} : ${JOB_STATUS[j.status] || j.status}${j.level ? ` (il est ${j.level})` : ''}</span>`).join(' ')}</span></div></div>
+    <div class="cr-sum">${pl.buy.length ? `<span><span class="ms">shopping_cart</span>HDV : ${kamas(pl.cost)} sur ${kamas(pl.budget)}</span>` : ''}${pl.farm.length ? `<span><span class="ms">swords</span>${pl.farm.length} ressource(s) à droper</span>` : ''}${pl.totals?.fights ? `<span><span class="ms">schedule</span>~ ${fmt(pl.totals.fights)} combats (${hoursText(pl.totals.hours)})</span>` : ''}${pl.unobtainable.length ? `<span class="bad"><span class="ms">help</span>introuvable : ${esc(pl.unobtainable.join(', '))}</span>` : ''}</div>
+    ${skippedHtml}
+    <div class="cr-tree">${treeHtml}</div>
+    ${pl.jobs.map(trainLine).join('')}
+    ${verdict.note}
+    ${!isLot && pl.tree?.recipe?.chance < 100 ? `<p class="muted small">Réussite de la fabrication : ${pl.tree.recipe.chance} % au niveau ${Math.max(pl.tree.recipe.jobLevel || 1, pl.tree.recipe.levelNeeded)} du métier (un échec perd les ingrédients : le bot recommence dans le budget${pl.reserve ? `, ${kamas(pl.reserve)} gardés pour l'objet` : ''}).</p>` : ''}
+    <div class="row" style="margin-top:12px"><button class="btn primary" type="button" data-cr-start ${current()?.meta.running && !verdict.block ? '' : 'disabled'}><span class="ms">${verdict.block ? 'block' : 'play_arrow'}</span>${esc(verdict.label)}</button></div>`;
+}
+async function craftCmd(body, ok) {
+  const b = current();
+  if (!b?.meta.running) return toast('Le bot doit tourner.', true);
+  try { await api(`/api/bots/${encodeURIComponent(b.meta.key)}/craft`, {method: 'POST', body}); if (ok) toast(ok); }
+  catch (x) { toast(x.message, true); }
+}
+function craftStart() {
+  const c = store.craftPick;
+  if (!c) return;
+  if (c.mode === 'set' || c.items) {
+    craftCmd({action: 'lot', items: c.items, budget: c.budget}, `Fabrication du lot lancée (${c.setName || `${c.items.length} objets`}).`);
+  } else {
+    craftCmd({action: 'start', template: c.id, qty: c.qty, budget: c.budget}, `Fabrication lancée : ${c.qty} ${c.name}.`);
+  }
+}
+function updateCraft(b) {
+  if (!b) return;
+  const s = b.state || {}, c = s.craft;
+  const run = $('#cr-run'), jobs = $('#cr-jobs');
+  if (run) {
+    let html;
+    if (s.craft === undefined && b.meta.running) html = '<p class="wm-warn" style="margin:0">Ce bot a été lancé avant l\'atelier : relance-le pour qu\'il fabrique.</p>';
+    else if (!c) html = '<p class="muted" style="margin:0">Aucune fabrication en cours.</p>';
+    else html = `<div class="cr-head">${itemIcon(c.template) ? `<img src="${itemIcon(c.template)}" alt="">` : ''}<div><b>${fmt(c.made)} / ${fmt(c.qty)} × ${esc(c.name)}</b><span>${c.done ? (c.failed ? 'arrêtée' : 'terminée') : `étape : ${esc(c.step || '')}`}</span></div></div>
+      ${c.farming && !c.done ? '' : `<p class="${c.failed ? 'wm-warn bad' : 'wm-state'}">${esc(c.text || '')}</p>`}
+      ${c.train && !c.done ? `<p class="muted small" style="margin:4px 0"><span class="ms">trending_up</span> Montée de ${esc(c.train.name)} : niveau ${c.train.level || c.train.from} → ${c.train.target} · ${fmt(c.train.crafted || 0)} fabrication(s) faite(s)${c.train.rate > 1 ? ` · XP métier ×${c.train.rate}` : ''}${c.train.step ? `<br>Reste environ ${fmt(c.train.step.left)} fabrications${c.train.step.bought ? ` · ${fmt(c.train.step.bought)} achetées (${kamas(c.train.step.cost)})` : ''}${c.train.step.farmed ? ` · ${fmt(c.train.step.farmed)} en farm (≈ ${fmt(c.train.step.fights)} combats, ${hoursText(c.train.step.hours)})` : ''}` : ''}</p>` : ''}
+      ${c.farming && !c.done ? `<div class="cr-farm"><b><span class="ms">swords</span>Farm : ${esc(c.farming.name)}</b><span class="muted small">${esc(c.farming.dropper || '')}</span>
+        ${(c.farming.needs || []).map(n => `<div class="cr-bar"><span>${esc(n.name)}</span>${n.need ? `<i><u style="width:${Math.min(100, Math.round(100 * n.have / Math.max(1, n.need)))}%"></u></i>` : ''}<b>${fmt(n.have)}${n.need ? ` / ${fmt(n.need)}` : ''}</b></div>`).join('')}</div>` : ''}
+      <p class="muted small" style="margin:4px 0">Kamas dépensés à l'HDV : ${kamas(c.spent)} / ${kamas(c.budget)}${c.plan?.reserve ? ` · ${kamas(c.plan.reserve)} gardés pour l'objet lui-même` : ''}</p>
+      ${!c.done ? '<div class="row"><button class="btn danger" type="button" data-cr-stop><span class="ms">stop</span>Arrêter la fabrication</button></div>' : ''}`;
+    if (run.dataset.html !== html) { run.innerHTML = html; run.dataset.html = html; }
+    const meta = $('#cr-run-meta');
+    if (meta) meta.textContent = c && !c.done ? 'il y travaille' : '';
+  }
+  if (jobs) {
+    const names = store.craftItems?.jobs || {};
+    const pct = (lvl, xp, max, min) => (xp !== null && min !== null && max > xp && lvl < 100 ? ` <span class="muted">${Math.floor(100 * (xp - min) / Math.max(1, max - min))} %</span>` : '');
+    const html = (s.jobs || []).length ? `<div class="chips">${s.jobs.map(([id, lvl, xp = null, max = null, min = null]) => `<span class="chip on">${esc(names[id] || `métier ${id}`)} ${lvl}${pct(lvl, xp, max, min)}</span>`).join('')}</div><p class="muted small" style="margin:6px 0 0">4 métiers au plus par personnage (forgemages en plus) : <b>.metier</b> en jeu pour en apprendre un.</p>` : '<p class="muted" style="margin:0">Aucun métier pour l\'instant (le bot les apprend au besoin, ou <b>.metier</b> en jeu).</p>';
+    if (jobs.dataset.html !== html) { jobs.innerHTML = html; jobs.dataset.html = html; }
+  }
+}
+
+// --- Stuffs (J4 & J5: Créateur de stuff & Poupée d'équipement) ------------------------------------------------
+const STUFF_MAIN_SLOTS = [
+  [6, 'Coiffe'], [0, 'Amulette'], [7, 'Cape'], [1, 'Arme'], [15, 'Bouclier'],
+  [2, 'Anneau 1'], [4, 'Anneau 2'], [3, 'Ceinture'], [5, 'Bottes'], [8, 'Familier']
+];
+const STUFF_DOFUS_SLOTS = [
+  [9, 'Dofus 1'], [10, 'Dofus 2'], [11, 'Dofus 3'],
+  [12, 'Dofus 4'], [13, 'Dofus 5'], [14, 'Dofus 6']
+];
+const STAT_NAMES_FR = {
+  ap: 'PA', mp: 'PM', range: 'Portée', vitalite: 'Vitalité', force: 'Force',
+  intelligence: 'Intelligence', chance: 'Chance', agilite: 'Agilité', sagesse: 'Sagesse',
+  damage: 'Dommages', pctDamage: '% Dommages', crit: 'Coups critiques', heal: 'Soins',
+  prospection: 'Prospection', resPct: '% Résistances', resFix: 'Résistances fixes'
+};
+const STAT_BONUS_ID_TO_KEY = {
+  111: 'ap', 128: 'mp', 117: 'range', 118: 'force', 126: 'intelligence', 123: 'chance', 119: 'agilite', 125: 'vitalite',
+  112: 'damage', 138: 'pctDamage', 115: 'crit', 176: 'prospection', 178: 'heal',
+  210: 'resPct', 211: 'resPct', 212: 'resPct', 213: 'resPct', 214: 'resPct',
+  240: 'resFix', 241: 'resFix', 242: 'resFix', 243: 'resFix', 244: 'resFix'
+};
+
+// --- "Métiers" tab: the bot's jobs, and one job up to a level first in its work -----------------------------------------
+const GATHER_JOBS = new Set([2, 24, 26, 28, 36]); // jobs that go up by gathering (lib/gather.mjs)
+const jobPct = (lvl, xp, max, min) => (lvl >= 100 ? 100 : Number.isFinite(xp) && max > min ? Math.max(0, Math.min(100, (xp - min) / (max - min) * 100)) : 0);
+async function renderJobs(el) {
+  const b = current();
+  store.craftItems ||= await api('/api/craft/items').catch(x => { toast(x.message, true); return null; });
+  store.jobPick ??= null;
+  el.innerHTML = `<div class="tab grid-2">
+    <div class="panel card">
+      <h3>Ses métiers <span class="muted" id="jb-meta"></span></h3>
+      <div id="jb-list" class="jb-list"></div>
+      <div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap">
+        <select id="jb-new" class="field small" style="flex:1;min-width:0"><option value="">Apprendre un autre métier…</option></select>
+      </div>
+      <p class="muted small" style="margin:10px 0 0">Les métiers de récolte (bûcheron, mineur, paysan, alchimiste, pêcheur) montent en récoltant ; les autres à l'atelier, avec ce que le sac contient, des fabrications complètes achetées à l'HDV (dans ta limite de kamas) puis les ressources chassées sur les monstres.</p>
+    </div>
+    <div class="tab">
+      <div class="panel card" id="jb-goal-card">
+        <h3>Objectif en cours</h3>
+        <div id="jb-goal"><p class="muted">Aucun : le bot chasse et fabrique comme d'habitude.</p></div>
+      </div>
+      <div class="panel card">
+        <h3 id="jb-title">Monter un métier en priorité</h3>
+        <form id="jb-form" class="jb-form">
+          <label>Métier<select id="jb-job" class="field"></select></label>
+          <div class="row" style="gap:8px" id="jb-res-box" hidden>
+            <label style="flex:1.6">Ressource à récolter<select id="jb-res" class="field"></select></label>
+            <label style="flex:1" id="jb-qty-box" hidden>Quantité<input id="jb-qty" class="field" type="number" min="0" step="100" placeholder="sans arrêt" title="Vide ou 0 : il récolte sans arrêt"></label>
+          </div>
+          <div class="row" style="gap:8px">
+            <label style="flex:1">Niveau visé<input id="jb-target" class="field" type="number" min="2" max="100" value="100"></label>
+            <label style="flex:1.4" id="jb-budget-box">Kamas max à l'HDV<input id="jb-budget" class="field" type="number" min="0" step="1000" value="${Number(store.jobBudget ?? 0)}"></label>
+          </div>
+          <div id="jb-plan" class="jb-plan muted small">Choisis un métier pour voir l'estimation.</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="submit" class="btn primary" id="jb-start"><span class="ms">rocket_launch</span>Lancer en priorité</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>`;
+  const names = store.craftItems?.jobs || {};
+  const sel = $('#jb-job'), learn = $('#jb-new');
+  const known = new Set((b?.state?.jobs || []).map(j => j[0]));
+  const order = Object.entries(names).sort((x, y) => x[1].localeCompare(y[1], 'fr'));
+  sel.innerHTML = order.map(([id, n]) => `<option value="${id}">${esc(n)}${known.has(Number(id)) ? '' : ' (à apprendre)'}${GATHER_JOBS.has(Number(id)) ? ' — récolte' : ''}</option>`).join('');
+  learn.innerHTML = '<option value="">Monter un métier qu\'il n\'a pas encore…</option>' + order.filter(([id]) => !known.has(Number(id))).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+  // a gathering job: one of its resources can be asked for (the job goes up to its level, then the bot gathers only that)
+  const resSel = $('#jb-res'), resources = store.craftItems?.resources || [];
+  const fillResources = () => {
+    const job = Number(sel.value), mine = resources.filter(r => r.job === job);
+    $('#jb-res-box').hidden = !mine.length;
+    resSel.innerHTML = '<option value="">Aucune : seulement monter le métier</option>' + mine.map(r => `<option value="${r.item}">${esc(r.name)} — niveau ${r.level}</option>`).join('');
+    if (mine.some(r => r.item === store.jobRes)) resSel.value = String(store.jobRes); else store.jobRes = null;
+    syncResource();
+  };
+  const syncResource = () => {
+    const r = resources.find(x => x.job === Number(sel.value) && x.item === Number(resSel.value)), target = $('#jb-target');
+    $('#jb-qty-box').hidden = !r;
+    target.disabled = !!r; // the level is the resource's
+    if (r) target.value = Math.max(2, r.level);
+    $('#jb-title').textContent = r ? 'Récolter une ressource en priorité' : 'Monter un métier en priorité';
+  };
+  const pick = id => { store.jobPick = Number(id) || null; if (store.jobPick) sel.value = String(store.jobPick); fillResources(); updateJobs(current(), true); planJobView(); };
+  learn.addEventListener('change', () => { if (learn.value) pick(learn.value); learn.value = ''; });
+  sel.addEventListener('change', () => pick(sel.value));
+  resSel.addEventListener('change', () => { store.jobRes = Number(resSel.value) || null; syncResource(); planJobView(); });
+  $('#jb-qty').addEventListener('change', planJobView);
+  $('#jb-target').addEventListener('change', planJobView);
+  $('#jb-budget').addEventListener('change', () => { store.jobBudget = Number($('#jb-budget').value) || 0; planJobView(); });
+  $('#jb-list').addEventListener('click', e => { const row = e.target.closest('[data-job]'); if (row) pick(row.dataset.job); });
+  $('#jb-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const bot = current();
+    if (!bot?.meta.running) return toast('Lance d\'abord le bot.', true);
+    const job = Number(sel.value), target = Number($('#jb-target').value) || 100, budget = Number($('#jb-budget').value) || 0;
+    const res = resources.find(r => r.job === job && r.item === Number(resSel.value)), qty = res ? Math.max(0, Math.floor(Number($('#jb-qty').value) || 0)) : 0;
+    try {
+      await api(`/api/bots/${encodeURIComponent(bot.meta.key)}/craft`, {method: 'POST', body: res ? {action: 'job', job, target, budget, item: res.item, qty} : {action: 'job', job, target, budget}});
+      toast(res ? `${res.name} : récolte ${qty ? `de ${fmt(qty)}` : 'sans arrêt'} lancée en priorité.` : `${names[job] || 'Métier'} : objectif niveau ${target} lancé en priorité.`);
+    } catch (x) { toast(x.message, true); }
+  });
+  $('#jb-goal').addEventListener('click', async e => {
+    if (!e.target.closest('[data-action="job-stop"]')) return;
+    try { await api(`/api/bots/${encodeURIComponent(current().meta.key)}/craft`, {method: 'POST', body: {action: 'stop'}}); toast('Objectif métier arrêté.'); } catch (x) { toast(x.message, true); }
+  });
+  if (!store.jobPick) store.jobPick = Number((b?.state?.jobs || [])[0]?.[0]) || Number(order[0]?.[0]) || null;
+  if (store.jobPick) sel.value = String(store.jobPick);
+  fillResources();
+  updateJobs(b, true);
+  planJobView();
+}
+
+/** The estimate of the chosen job up to the chosen level, from the app (lib/craft.mjs planJob, lib/gather.mjs gatherJobPlan). */
+async function planJobView() {
+  const b = current(), box = $('#jb-plan');
+  if (!box || !b) return;
+  const job = Number($('#jb-job').value), target = Number($('#jb-target').value) || 100, budget = Number($('#jb-budget').value) || 0;
+  const gather = GATHER_JOBS.has(job), item = gather ? Number($('#jb-res')?.value) || 0 : 0, qty = item ? Math.max(0, Math.floor(Number($('#jb-qty')?.value) || 0)) : 0;
+  $('#jb-budget-box').hidden = gather;
+  if (!b.meta.running) { box.innerHTML = 'Le bot doit tourner pour calculer le plan (il lit son sac et ses métiers).'; return; }
+  box.innerHTML = '<span class="ms spin">progress_activity</span> Calcul…';
+  const ask = `${job}:${target}:${budget}:${item}:${qty}`;
+  store.jobAsk = ask;
+  let pl;
+  try { pl = await api(`/api/jobs/plan?bot=${encodeURIComponent(b.meta.key)}&job=${job}&target=${target}&budget=${budget}${item ? `&item=${item}&qty=${qty}` : ''}`); }
+  catch (x) { box.textContent = x.message; return; }
+  if (store.jobAsk !== ask || !$('#jb-plan')) return;
+  const j = pl.jobs?.[0];
+  if (!j) { box.textContent = 'Pas de plan.'; return; }
+  const from = j.level || 0, line = (icon, html) => `<div class="jb-line"><span class="ms">${icon}</span><span>${html}</span></div>`;
+  // a resource asked for: what it brings once the job has its level, now and as the job goes on rising with it
+  const r = j.resource, per = y => `<b>${fmt(y.perHour)}</b> par heure au niveau ${y.level}`;
+  const resLines = r ? line('grass', `puis <b>${esc(r.name)}</b> seulement, ${r.qty ? `jusqu'à en avoir <b>${fmt(r.qty)}</b>` : 'sans arrêt'} : environ ${r.yields.map(per).join(', ')} (le métier continue de monter en la récoltant)`)
+    + line('inventory_2', `jamais vendue ; elle va en banque seulement quand le sac déborde${r.have ? ` — il en a déjà ${fmt(r.have)} dans son sac` : ''}`) : '';
+  if (j.status === 'ok') { box.innerHTML = line('verified', `<b>${esc(j.name)}</b> est déjà au niveau ${from}.`) + resLines.replace('>puis <b>', '><b>'); return; }
+  let html = line('school', `<b>${esc(j.name)}</b> ${from ? `niveau ${from}` : 'à apprendre (commande .metier)'} → <b>${j.levelNeeded || target}</b>`);
+  if (j.gather) {
+    const g = j.gather;
+    html += line('forest', `environ <b>${fmt(g.harvests)}</b> récoltes, <b>${String(g.hours).replace('.', ',')} h</b> (au taux d'XP actuel)`);
+    html += line('route', g.steps.slice(0, 6).map(s => `${s.from}-${s.to} : ${esc(s.name)} (${fmt(s.harvests)})`).join(' · '));
+    html += line('construction', `il lui faut l'outil du métier : <code>.metier</code> le donne`);
+    html += resLines;
+  } else {
+    const t = j.train;
+    if (t) {
+      html += line('handyman', `environ <b>${fmt(t.crafts)}</b> fabrications : ${fmt(t.fromBag)} avec son sac, ${fmt(t.bought)} achetées (${fmt(t.cost)} k sur ${fmt(budget)} k), ${fmt(t.farmed)} avec des ressources chassées`);
+      if (t.farmed) html += line('swords', `environ <b>${fmt(t.fights)}</b> combats, <b>${String(t.hours).replace('.', ',')} h</b> de chasse`);
+      if (t.allHdv) html += line('storefront', `tout acheter coûterait ${fmt(t.allHdv.cost)} k${t.allHdv.ok ? '' : ' (et l\'HDV n\'a pas tout)'}`);
+      if (!t.ok) html += line('block', `<span style="color:var(--bad)">pas au-delà du niveau ${t.stuck} pour l'instant : aucune recette suivante à sa portée</span>`);
+    }
+  }
+  box.innerHTML = html;
+}
+
+/** Live part of the tab: levels of the jobs, and the goal under way (the bot's craft project with a job). */
+function updateJobs(b, force = false) {
+  const list = $('#jb-list');
+  if (!list || !b) return;
+  const names = store.craftItems?.jobs || {}, jobs = b.state?.jobs || [];
+  const html = jobs.length ? jobs.map(([id, lvl, xp = null, max = null, min = null]) => `<button type="button" class="jb-row${store.jobPick === id ? ' on' : ''}" data-job="${id}">
+      <span class="ms">${GATHER_JOBS.has(id) ? 'forest' : 'handyman'}</span>
+      <span class="jb-txt"><b>${esc(names[id] || `Métier ${id}`)}</b><span class="muted small">niveau ${lvl}${Number.isFinite(xp) && lvl < 100 ? ` · ${fmt(xp)} / ${fmt(max)} XP` : lvl >= 100 ? ' · maximum' : ''}</span>
+      <span class="bar"><i style="width:${jobPct(lvl, xp, max, min)}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></span></span>
+      <b class="jb-lvl">${lvl}</b></button>`).join('')
+    : '<p class="muted">Aucun métier pour l\'instant : choisis-en un à droite, le bot l\'apprendra (commande .metier).</p>';
+  if (force || list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; }
+  const meta = $('#jb-meta');
+  if (meta) meta.textContent = jobs.length ? `${jobs.length} métier(s)` : '';
+  const goal = $('#jb-goal'), c = b.state?.craft;
+  if (!goal) return;
+  let g;
+  if (c?.job) {
+    const name = names[c.job.id] || `Métier ${c.job.id}`, mine = jobs.find(j => j[0] === c.job.id);
+    const lvl = mine?.[1] || 0, pct = jobPct(lvl, mine?.[2], mine?.[3], mine?.[4]);
+    const state = c.done ? (c.failed ? `<span style="color:var(--bad)">Arrêté : ${esc(c.failed)}</span>` : `<span style="color:var(--ok)">${esc(c.text)}</span>`) : esc(c.text || '');
+    // a resource asked for: its name first, the job under it; once the job has its level the bar follows the quantity
+    // asked for (full when there is none: it gathers without an end)
+    const res = c.job.item ? (store.craftItems?.resources || []).find(r => r.item === c.job.item) : null, st = c.job.stock;
+    const resName = c.job.item ? res?.name || `objet ${c.job.item}` : null, total = st ? (st.bag || 0) + (st.bank || 0) : 0, farming = !!c.job.item && lvl >= c.job.target;
+    const bar = farming ? (c.job.qty ? Math.min(100, total / c.job.qty * 100) : 100) : Math.max(0, Math.min(100, (Math.max(0, lvl - 1) + pct / 100) / Math.max(1, c.job.target - 1) * 100));
+    g = `<div class="jb-goal">
+      <div class="jb-goal-head"><span class="ms">${c.job.item ? 'grass' : c.job.gather ? 'forest' : 'handyman'}</span><b>${esc(c.job.item ? `${resName}${c.job.qty ? ` × ${fmt(c.job.qty)}` : ' sans arrêt'}` : name)}</b><span class="muted">${c.job.item ? `${esc(name)} niveau ${lvl}${farming ? '' : ` → ${c.job.target}`}` : `niveau ${lvl} → ${c.job.target}`}</span></div>
+      <div class="bar"><i style="width:${bar}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></div>
+      ${c.job.item && st && (farming || total > 0) ? `<p class="small" style="margin:8px 0 0"><b>${fmt(total)}</b> ${esc(resName)} : ${fmt(st.bag || 0)} dans le sac${st.bank === null ? '' : `, ${fmt(st.bank)} en banque`}</p>` : ''}
+      <p class="small" style="margin:8px 0">${state}</p>
+      ${c.job.gather ? '' : `<p class="muted small" style="margin:0 0 8px">HDV : ${fmt(c.spent)} / ${fmt(c.budget)} kamas dépensés</p>`}
+      ${c.farming ? `<p class="muted small" style="margin:0 0 8px">Chasse : ${esc(c.farming.text || c.farming.name || '')}</p>` : ''}
+      ${c.done ? '' : '<button type="button" class="btn small danger" data-action="job-stop"><span class="ms">stop</span>Arrêter l\'objectif</button>'}
+    </div>`;
+  } else g = `<p class="muted">Aucun${c && !c.done ? ` (fabrication en cours : ${esc(c.name)})` : ''} : le bot chasse et fabrique comme d'habitude.</p>`;
+  if (goal.dataset.html !== g) { goal.innerHTML = g; goal.dataset.html = g; }
+}
+
+// What /api/stuffs/check says, as lines (Stuffs and S'équiper tabs): what the bot can wear of a stuff, and why not.
+const stuffSlotName = slot => [...STUFF_MAIN_SLOTS, ...STUFF_DOFUS_SLOTS].find(s => s[0] === Number(slot))?.[1] || `Emplacement ${slot}`;
+const stuffSlotsOf = draft => Object.fromEntries(Object.entries(draft || {}).filter(([, it]) => it?.id).map(([s, it]) => [s, it.id]));
+const OP_TEXT = {'>': '>', '<': '<', '=': '=', '~': '=', '!': '≠'};
+const SEX_TEXT = v => (Number(v) === 1 ? 'féminin' : 'masculin');
+function conditionText(p) {
+  if (p.code === 'PG') return `classe ${p.op === '!' ? 'autre que ' : ''}${CLASS_NAMES[p.n] || p.n}`;
+  if (p.code === 'PS') return `personnage ${p.op === '!' ? SEX_TEXT(1 - Number(p.n)) : SEX_TEXT(p.n)}`;
+  if (p.code === 'BI' || p.code === 'Pg') return p.name;
+  if (p.code === 'PO') return `${p.op === '!' ? 'ne pas avoir' : 'avoir'} l'objet ${p.n}`;
+  return `${p.name} ${OP_TEXT[p.op] || p.op} ${typeof p.n === 'number' ? fmt(p.n) : String(p.n ?? '')}`;
+}
+const haveText = (p, v) => (p.code === 'PG' ? CLASS_NAMES[v] || v : p.code === 'PS' ? SEX_TEXT(v) : fmt(v));
+function stuffCheckHtml(check) {
+  if (!check) return '<p class="muted small" style="margin:0">Vérification…</p>';
+  if (!check.items.length) return '<p class="muted small" style="margin:0">Mets des objets sur la poupée : leurs niveaux et leurs conditions seront vérifiés pour le bot.</p>';
+  if (!check.bot?.sheet) return `<p class="muted small" style="margin:0">${check.bot ? "La fiche du bot arrive dès qu'il est en jeu" : 'Choisis un bot qui tourne'} : niveaux et conditions seront vérifiés pour lui.</p>`;
+  const n = {ok: 0, order: 0, no: 0, unknown: 0};
+  for (const it of check.items) n[it.status]++;
+  const total = check.items.length;
+  const head = n.ok === total
+    ? `<span class="sc-ok"><span class="ms">check_circle</span>Il peut porter ${total > 1 ? `les ${total} pièces` : 'cette pièce'} tout de suite.</span>`
+    : `<span>${n.ok}/${total} pièce(s) portable(s) tout de suite</span>${n.order ? ` · <span class="sc-order">${n.order} après les autres</span>` : ''}${n.no ? ` · <span class="sc-no">${n.no} impossible(s)</span>` : ''}${n.unknown ? ` · <span class="muted">${n.unknown} à vérifier en jeu</span>` : ''}`;
+  const estimate = check.bot.exact ? '' : ' <span class="muted small" title="Le bonus exact de l\'équipement porté arrive avec la mise à jour du bot">(estimation)</span>';
+  const rows = check.items.filter(it => it.status !== 'ok').map(it => {
+    const why = [];
+    if (it.levelOk === false) why.push(`niveau ${it.level} demandé (le bot : ${check.bot.level})`);
+    for (const p of it.parts) {
+      if (p.ok === true) continue;
+      if (p.ok === null) { why.push(`${conditionText(p)} : pas vérifiable ici`); continue; }
+      const now = p.have !== null && p.have !== undefined ? ` : ${haveText(p, p.have)}` : '';
+      const later = p.with !== null && p.with !== undefined && p.with !== p.have ? ` (${haveText(p, p.with)} avec le reste du stuff)` : '';
+      why.push(`${conditionText(p)}${now}${later}`);
+    }
+    if (it.status === 'order') why.push('à mettre après les autres pièces : leurs bonus suffisent');
+    const icon = {no: 'block', order: 'low_priority', unknown: 'help'}[it.status];
+    return `<div class="sc-row ${it.status}"><span class="ms">${icon}</span><div><b>${esc(stuffSlotName(it.slot))} · ${esc(it.name)}</b><span>${esc(why.join(' · '))}</span></div></div>`;
+  });
+  return `<div class="sc-head">${head}${estimate}</div>${rows.join('')}`;
+}
+// Items of a stuff (template by slot) put on the bot by the bot itself: what its bag holds, the refused ones tried again last.
+async function equipStuffOnBot(b, slots, name) {
+  if (!b?.meta.running) return toast("Le bot doit tourner pour s'équiper.", true);
+  if (!Object.keys(slots).length) return toast('Ce stuff est vide.', true);
+  try {
+    await api(`/api/bots/${encodeURIComponent(b.meta.key)}/equip`, {method: 'POST', body: {action: 'stuff', slots}});
+    toast(`${nameOf(b)} met ${name ? `le stuff « ${name} »` : 'ce stuff'} : le résultat s'affiche dans son fil (Direct).`);
+  } catch (x) { toast(x.message, true); }
+}
+// The Atelier with the given items as a lot (and its plan for the bot).
+function stuffToAtelier(items, name) {
+  if (!items.length) return toast('Rien à fabriquer.', true);
+  store.craftMode = 'set';
+  store.craftPick = {items, mode: 'set', name: name || 'Mon stuff personnalisé', setName: name || 'Mon stuff', budget: 100000};
+  store.tab = 'atelier';
+  $('#tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'atelier'));
+  renderTab();
+  toast(`${items.length} objet(s) envoyé(s) à l'Atelier. Calcul du plan...`);
+  const b = current();
+  if (b) {
+    api(`/api/craft/plan?bot=${encodeURIComponent(b.meta.key)}`, {method: 'POST', body: {items, budget: 100000}})
+      .then(pl => drawPlan(pl))
+      .catch(x => drawPlan({error: x.message}));
+  }
+}
+
+async function renderStuffs(el) {
+  store.stuffDraft ||= {};
+  store.stuffSlot = store.stuffSlot ?? 6;
+  store.stuffFilters ||= {stat: '', set: false, owned: false};
+  const b = current();
+  const botLevel = b?.state?.level || 200;
+  const f = store.stuffFilters;
+
+  el.innerHTML = `<div class="tab grid-2">
+    <div class="panel card">
+      <h3>Poupée d'équipement <span class="muted" id="stuff-meta"></span></h3>
+      <div class="stuff-saved">
+        <select id="stuff-saved-select" class="field small" title="Tes stuffs enregistrés"><option value="">Nouveau stuff</option></select>
+        <input type="text" id="stuff-name" maxlength="40" placeholder="Nom du stuff" value="${esc(store.stuffName || '')}">
+        <button type="button" class="btn small primary" id="stuff-save-btn" title="Enregistrer ce stuff sous ce nom"><span class="ms">save</span>Enregistrer</button>
+        <button type="button" class="btn small" id="stuff-saveas-btn" title="Enregistrer comme un nouveau stuff"><span class="ms">library_add</span></button>
+        <button type="button" class="btn small danger" id="stuff-delete-btn" title="Supprimer ce stuff"><span class="ms">delete</span></button>
+      </div>
+      <div class="row" style="gap:6px;margin:10px 0 12px;flex-wrap:wrap">
+        <button type="button" class="btn small" id="stuff-copy-btn"><span class="ms">content_copy</span>Copier du bot</button>
+        <button type="button" class="btn small" id="stuff-clear-btn"><span class="ms">delete_sweep</span>Vider</button>
+        <select id="stuff-set-select" class="field small" style="min-width:180px;height:32px;padding:2px 8px;border-radius:8px">
+          <option value="">Appliquer une panoplie...</option>
+        </select>
+      </div>
+
+      <div class="stuff-doll">
+        <div class="stuff-grid-main" id="stuff-grid-main"></div>
+        <div class="muted small" style="margin-top:6px;font-weight:600">Dofus</div>
+        <div class="stuff-grid-dofus" id="stuff-grid-dofus"></div>
+      </div>
+
+      <div class="row" style="margin-top:16px;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn primary" id="stuff-to-craft-btn"><span class="ms">handyman</span>Envoyer ce stuff à l'Atelier</button>
+        <button type="button" class="btn" id="stuff-equip-bot-btn"><span class="ms">checkroom</span>Équiper sur le bot</button>
+      </div>
+    </div>
+
+    <div class="tab">
+      <div class="panel card">
+        <h3>Statistiques du stuff <span class="muted" id="stuff-stats-meta"></span></h3>
+        <div id="stuff-stats-summary" class="stuff-stats-box"></div>
+      </div>
+      <div class="panel card">
+        <h3>Peut-il le porter ?</h3>
+        <div id="stuff-check" class="stuff-check"></div>
+      </div>
+      <div class="panel card">
+        <h3 id="stuff-picker-title">Choisir un équipement</h3>
+        <div class="row" style="gap:6px;margin-bottom:8px">
+          <input type="text" id="stuff-picker-search" placeholder="Rechercher par nom..." style="flex:1;min-width:0">
+          <input type="number" id="stuff-picker-level" placeholder="Niv max" value="${botLevel}" min="1" max="200" style="width:75px" title="Niveau maximum">
+        </div>
+        <div class="stuff-filters">
+          <select id="stuff-picker-stat" class="field small" title="Seulement les objets qui donnent cette caractéristique, les meilleurs d'abord">
+            <option value="">Toutes les caractéristiques</option>
+            ${Object.entries(STAT_NAMES_FR).map(([k, name]) => `<option value="${k}"${f.stat === k ? ' selected' : ''}>${name}</option>`).join('')}
+          </select>
+          <label class="check small"><input type="checkbox" id="stuff-picker-set"${f.set ? ' checked' : ''}><span>Panoplies</span></label>
+          <label class="check small" title="Ce que le bot a dans son sac, ou dans sa banque si elle est connue"><input type="checkbox" id="stuff-picker-owned"${f.owned && b ? ' checked' : ''}${b ? '' : ' disabled'}><span>Que le bot possède</span></label>
+        </div>
+        <div id="stuff-picker-list" class="stuff-picker-list">
+          <p class="muted">Chargement des équipements...</p>
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  if (!store.stuffSets) {
+    try {
+      const data = await api('/api/craft/sets');
+      store.stuffSets = data.sets || [];
+    } catch {}
+  }
+  const setSel = $('#stuff-set-select');
+  if (setSel && store.stuffSets) {
+    setSel.innerHTML = '<option value="">Appliquer une panoplie...</option>' +
+      store.stuffSets.map(s => `<option value="${s.id}">${esc(s.name)} (niv. ${s.level} · ${s.count} pièces)</option>`).join('');
+  }
+
+  // --- named stuffs
+  const savedSel = $('#stuff-saved-select');
+  function drawSaved() {
+    const list = store.stuffList || [];
+    if (store.stuffId && !list.some(s => s.id === store.stuffId)) store.stuffId = null;
+    savedSel.innerHTML = `<option value="">${list.length ? `Nouveau stuff (${list.length} enregistré${list.length > 1 ? 's' : ''})` : 'Nouveau stuff'}</option>` +
+      list.map(s => `<option value="${s.id}"${s.id === store.stuffId ? ' selected' : ''}>${esc(s.name)} (${Object.keys(s.slots).length} pièce${Object.keys(s.slots).length > 1 ? 's' : ''})</option>`).join('');
+    $('#stuff-delete-btn').disabled = !store.stuffId;
+  }
+  async function loadSaved() {
+    try { store.stuffList = (await api('/api/stuffs')).stuffs || []; } catch (x) { toast(x.message, true); store.stuffList ||= []; }
+    drawSaved();
+  }
+  async function save(asNew) {
+    const name = $('#stuff-name').value.trim();
+    if (!name) { $('#stuff-name').focus(); return toast('Donne un nom au stuff.', true); }
+    const slots = stuffSlotsOf(store.stuffDraft);
+    if (!Object.keys(slots).length) return toast('Mets au moins un objet sur la poupée.', true);
+    try {
+      const r = await api('/api/stuffs', {method: 'POST', body: {id: asNew ? undefined : store.stuffId || undefined, name, slots}});
+      store.stuffId = r.stuff.id;
+      store.stuffName = r.stuff.name;
+      await loadSaved();
+      toast(`Stuff « ${r.stuff.name} » enregistré.`);
+    } catch (x) { toast(x.message, true); }
+  }
+
+  function drawDoll() {
+    const mainEl = $('#stuff-grid-main'), dofusEl = $('#stuff-grid-dofus');
+    if (!mainEl || !dofusEl) return;
+    const status = new Map((store.stuffCheck?.items || []).map(it => [it.slot, it.status]));
+    const renderCard = ([slot, label]) => {
+      const it = store.stuffDraft[slot];
+      const active = store.stuffSlot === slot;
+      const icon = it ? itemIcon(it.id) : '';
+      const st = it ? status.get(slot) : null;
+      return `<div class="stuff-slot-card${it ? ' on' : ''}${active ? ' active' : ''}${st === 'no' || st === 'order' ? ` ${st}` : ''}" data-stuff-slot="${slot}" title="${esc(it ? `${label} : ${it.name} (niv. ${it.level})` : `${label} : vide (clique pour choisir)`)}">
+        ${it ? `<span class="s-lvl">N.${it.level}</span><span class="s-del" data-stuff-del="${slot}" title="Retirer">×</span>` : ''}
+        ${icon ? `<img src="${icon}" alt="">` : `<span class="s-lbl${it ? ' named' : ''}">${esc(it ? it.name : label)}</span>`}
+      </div>`;
+    };
+    mainEl.innerHTML = STUFF_MAIN_SLOTS.map(renderCard).join('');
+    dofusEl.innerHTML = STUFF_DOFUS_SLOTS.map(renderCard).join('');
+    const count = Object.keys(store.stuffDraft).length;
+    $('#stuff-meta').textContent = `${count} / 16 pièce(s)`;
+  }
+
+  function drawStats() {
+    const sumEl = $('#stuff-stats-summary');
+    if (!sumEl) return;
+    const totals = {};
+    const setCounts = new Map();
+    for (const it of Object.values(store.stuffDraft)) {
+      if (!it) continue;
+      for (const [k, v] of Object.entries(it.stats || {})) totals[k] = (totals[k] || 0) + v;
+      if (it.set > 0) setCounts.set(it.set, (setCounts.get(it.set) || 0) + 1);
+    }
+    const activeSets = [];
+    if (store.stuffSets) {
+      for (const [setId, cnt] of setCounts) {
+        if (cnt < 2) continue;
+        const setDef = store.stuffSets.find(s => s.id === setId);
+        if (!setDef) continue;
+        const bonusGroup = setDef.bonus?.[cnt - 2] || [];
+        const bonusTexts = [];
+        for (const [statId, val] of bonusGroup) {
+          const key = STAT_BONUS_ID_TO_KEY[statId];
+          if (key) {
+            totals[key] = (totals[key] || 0) + val;
+            bonusTexts.push(`+${val} ${STAT_NAMES_FR[key] || key}`);
+          }
+        }
+        activeSets.push({name: setDef.name, count: cnt, total: setDef.count, bonuses: bonusTexts.join(', ')});
+      }
+    }
+
+    const badgesHtml = activeSets.length ? `<div class="stuff-set-badges">${activeSets.map(s => `<span class="stuff-set-badge" title="${esc(s.bonuses)}"><span class="ms" style="font-size:14px">auto_awesome</span><b>${esc(s.name)}</b> (${s.count}/${s.total}) : ${esc(s.bonuses)}</span>`).join('')}</div>` : '';
+
+    const mainCaracs = ['ap', 'mp', 'range', 'vitalite', 'force', 'intelligence', 'chance', 'agilite', 'sagesse', 'damage', 'pctDamage', 'crit', 'heal', 'prospection'];
+    const tilesHtml = `<div class="stuff-stats-grid">${mainCaracs.map(k => {
+      const v = totals[k] || 0;
+      const isGold = ['ap', 'mp', 'range'].includes(k);
+      return `<div class="stuff-stat-tile${isGold ? ' gold' : ''}"><span>${STAT_NAMES_FR[k] || k}</span><b>${v > 0 ? `+${fmt(v)}` : v < 0 ? fmt(v) : '0'}</b></div>`;
+    }).join('')}</div>`;
+
+    sumEl.innerHTML = badgesHtml + tilesHtml;
+  }
+
+  // what the selected bot can wear of the draft (levels, conditions), shortly after each change
+  let checkTimer = null, checkSeq = 0;
+  function scheduleCheck() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(async () => {
+      const seq = ++checkSeq, slots = stuffSlotsOf(store.stuffDraft), bot = current();
+      let r;
+      try { r = await api('/api/stuffs/check', {method: 'POST', body: {bot: bot?.meta.key || '', slots}}); } catch (x) { r = null; if (seq === checkSeq && $('#stuff-check')) $('#stuff-check').innerHTML = `<p class="muted bad small" style="margin:0">${esc(x.message)}</p>`; return; }
+      if (seq !== checkSeq || !$('#stuff-check')) return;
+      store.stuffCheck = r;
+      $('#stuff-check').innerHTML = stuffCheckHtml(r);
+      drawDoll();
+    }, 250);
+  }
+  function changed() {
+    drawDoll();
+    drawStats();
+    scheduleCheck();
+  }
+
+  let pickerTimer = null;
+  let currentPickerItems = [];
+  async function loadPicker() {
+    const listEl = $('#stuff-picker-list');
+    const titleEl = $('#stuff-picker-title');
+    if (!listEl) return;
+    const slot = store.stuffSlot;
+    if (titleEl) titleEl.textContent = `Choisir : ${stuffSlotName(slot)}`;
+    const search = $('#stuff-picker-search')?.value.trim() || '';
+    const maxLvl = Number($('#stuff-picker-level')?.value) || 200;
+    const bot = current();
+    const params = new URLSearchParams({slot, maxLevel: maxLvl, q: search});
+    if (f.stat) params.set('stat', f.stat);
+    if (f.set) params.set('set', '1');
+    if (f.owned && bot) params.set('owned', bot.meta.key);
+    listEl.innerHTML = '<p class="muted">Recherche en cours...</p>';
+    try {
+      const data = await api(`/api/stuffs/slot?${params}`);
+      currentPickerItems = data.items || [];
+      if (!currentPickerItems.length) {
+        listEl.innerHTML = `<p class="muted">${f.owned ? "Le bot n'a aucun objet de cet emplacement qui passe ces filtres (sac, et banque si elle est connue)." : 'Aucun objet trouvé pour cet emplacement.'}</p>`;
+        return;
+      }
+      listEl.innerHTML = (data.total > currentPickerItems.length ? `<p class="muted small" style="margin:0 0 4px">${fmt(currentPickerItems.length)} premiers sur ${fmt(data.total)} : affine la recherche.</p>` : '') + currentPickerItems.map(it => {
+        const icon = itemIcon(it.id);
+        const statsSummary = Object.entries(it.stats || {}).filter(([, v]) => v !== 0).slice(0, 4).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${STAT_NAMES_FR[k] || k}`).join(' · ');
+        return `<button type="button" class="stuff-picker-item" data-picker-id="${it.id}" title="${esc(it.conditions ? `Conditions : ${it.conditions}` : '')}">
+          ${icon ? `<img src="${icon}" alt="" loading="lazy">` : '<span class="ms">inventory_2</span>'}
+          <div class="p-txt">
+            <b>${esc(it.name)} <span class="muted small">niv. ${it.level}</span></b>
+            <span>${esc(it.typeName || '')}${it.setName ? ` · <span class="p-set">${esc(it.setName)}</span>` : ''}${statsSummary ? ` · <span class="p-stats">${esc(statsSummary)}</span>` : ''}</span>
+          </div>
+          ${f.stat && it.stats?.[f.stat] ? `<span class="p-val">+${fmt(it.stats[f.stat])}</span>` : ''}
+        </button>`;
+      }).join('');
+    } catch (e) {
+      listEl.innerHTML = `<p class="muted bad">Erreur : ${esc(e.message)}</p>`;
+    }
+  }
+
+  el.addEventListener('click', e => {
+    const delBtn = e.target.closest('[data-stuff-del]');
+    if (delBtn) {
+      const s = Number(delBtn.dataset.stuffDel);
+      delete store.stuffDraft[s];
+      changed();
+      return;
+    }
+    const card = e.target.closest('[data-stuff-slot]');
+    if (card) {
+      const s = Number(card.dataset.stuffSlot);
+      store.stuffSlot = s;
+      drawDoll();
+      loadPicker();
+      return;
+    }
+    const pickerItem = e.target.closest('[data-picker-id]');
+    if (pickerItem) {
+      const id = Number(pickerItem.dataset.pickerId);
+      const it = currentPickerItems.find(x => x.id === id);
+      if (it) {
+        store.stuffDraft[store.stuffSlot] = it;
+        changed();
+        const allSlots = [...STUFF_MAIN_SLOTS, ...STUFF_DOFUS_SLOTS].map(s => s[0]);
+        const nextEmpty = allSlots.find(s => !store.stuffDraft[s]);
+        if (nextEmpty !== undefined && nextEmpty !== store.stuffSlot) {
+          store.stuffSlot = nextEmpty;
+          drawDoll();
+          loadPicker();
+        }
+      }
+      return;
+    }
+  });
+
+  savedSel.addEventListener('change', () => {
+    const s = (store.stuffList || []).find(x => x.id === savedSel.value);
+    if (!s) { store.stuffId = null; drawSaved(); return; }
+    store.stuffId = s.id;
+    store.stuffName = s.name;
+    $('#stuff-name').value = s.name;
+    store.stuffDraft = Object.fromEntries(Object.entries(s.items).map(([slot, it]) => [slot, it]));
+    drawSaved();
+    changed();
+    toast(`Stuff « ${s.name} » chargé.`);
+  });
+  $('#stuff-name').addEventListener('input', e => { store.stuffName = e.target.value; });
+  $('#stuff-save-btn').addEventListener('click', () => save(false));
+  $('#stuff-saveas-btn').addEventListener('click', () => save(true));
+  $('#stuff-delete-btn').addEventListener('click', async () => {
+    const s = (store.stuffList || []).find(x => x.id === store.stuffId);
+    if (!s || !confirm(`Supprimer le stuff « ${s.name} » ?`)) return;
+    try {
+      await api(`/api/stuffs/${s.id}`, {method: 'DELETE'});
+      store.stuffId = null;
+      await loadSaved();
+      toast(`Stuff « ${s.name} » supprimé (la poupée garde ses objets).`);
+    } catch (x) { toast(x.message, true); }
+  });
+
+  setSel?.addEventListener('change', () => {
+    const setId = Number(setSel.value);
+    if (!setId || !store.stuffSets) return;
+    const setDef = store.stuffSets.find(s => s.id === setId);
+    if (!setDef) return;
+    for (const p of setDef.pieces) {
+      let slot = null;
+      if (p.type === 1) slot = 0;
+      else if ([2, 3, 4, 5, 6, 7, 8, 19, 20, 21, 22, 114].includes(p.type)) slot = 1;
+      else if (p.type === 9) slot = !store.stuffDraft[2] ? 2 : 4;
+      else if (p.type === 10) slot = 3;
+      else if (p.type === 11) slot = 5;
+      else if (p.type === 16) slot = 6;
+      else if (p.type === 17 || p.type === 81) slot = 7;
+      else if (p.type === 18) slot = 8;
+      else if (p.type === 82) slot = 15;
+      else if (p.type === 23) {
+        const emptyDofus = [9, 10, 11, 12, 13, 14].find(s => !store.stuffDraft[s]);
+        slot = emptyDofus ?? 9;
+      }
+      if (slot !== null) {
+        store.stuffDraft[slot] = {id: p.id, name: p.name, level: p.level, type: p.type, stats: p.stats, set: setId, setName: setDef.name};
+      }
+    }
+    toast(`${/^Panoplie /i.test(setDef.name) ? setDef.name : `Panoplie ${setDef.name}`} appliquée (${setDef.pieces.length} pièces).`);
+    changed();
+    setSel.value = '';
+  });
+
+  // what the bot wears now, with the full details of each item (its sheet only names them)
+  $('#stuff-copy-btn')?.addEventListener('click', async () => {
+    const b = current();
+    const sheet = sheetOf(b?.state);
+    if (!sheet?.equipment?.length) return toast('Aucun équipement actuellement sur ce bot.', true);
+    let details = new Map();
+    try { details = new Map(((await api(`/api/stuffs/items?ids=${sheet.equipment.map(e => e.template).join(',')}`)).items || []).map(it => [it.id, it])); } catch (x) { toast(x.message, true); }
+    store.stuffDraft = {};
+    for (const e of sheet.equipment) store.stuffDraft[e.slot] = details.get(e.template) || {id: e.template, name: e.name, level: 0, stats: {}, set: -1};
+    store.stuffId = null;
+    drawSaved();
+    toast(`Équipement de ${nameOf(b)} copié (${sheet.equipment.length} objets).`);
+    changed();
+  });
+
+  $('#stuff-clear-btn')?.addEventListener('click', () => {
+    store.stuffDraft = {};
+    changed();
+    toast('Poupée vidée.');
+  });
+
+  $('#stuff-picker-search')?.addEventListener('input', () => {
+    clearTimeout(pickerTimer);
+    pickerTimer = setTimeout(loadPicker, 300);
+  });
+  $('#stuff-picker-level')?.addEventListener('change', () => loadPicker());
+  $('#stuff-picker-stat')?.addEventListener('change', e => { f.stat = e.target.value; loadPicker(); });
+  $('#stuff-picker-set')?.addEventListener('change', e => { f.set = e.target.checked; loadPicker(); });
+  $('#stuff-picker-owned')?.addEventListener('change', e => { f.owned = e.target.checked; loadPicker(); });
+
+  $('#stuff-to-craft-btn')?.addEventListener('click', () => {
+    const items = Object.values(store.stuffDraft).map(it => ({template: it.id, qty: 1}));
+    if (!items.length) return toast('Ajoute au moins un objet sur la poupée.', true);
+    stuffToAtelier(items, $('#stuff-name')?.value.trim());
+  });
+
+  $('#stuff-equip-bot-btn')?.addEventListener('click', () => equipStuffOnBot(current(), stuffSlotsOf(store.stuffDraft), $('#stuff-name')?.value.trim()));
+
+  changed();
+  loadPicker();
+  loadSaved();
+}
+
+// --- S'équiper tab: what the bot wears, its stuffs and where each piece is (worn, bag, bank), one click to put one on ---
+const WHERE_TEXT = {worn: 'porté', bag: 'dans le sac', bank: 'en banque : à sortir de la banque', missing: 'à fabriquer ou acheter'};
+function stuffHoldings(b) {
+  const worn = new Map(), bag = new Map(), bank = new Map();
+  for (const e of sheetOf(b?.state)?.equipment || []) worn.set(e.slot, e.template);
+  for (const it of b?.inventory?.items || []) if (it.pos === -1) bag.set(it.template, (bag.get(it.template) || 0) + it.qty);
+  for (const [t, q] of b?.inventory?.bank?.items || []) bank.set(t, q);
+  return {worn, bag, bank};
+}
+function pieceWhere(h, slot, template) {
+  if (h.worn.get(Number(slot)) === template || [...h.worn.values()].includes(template)) return 'worn';
+  if (h.bag.has(template)) return 'bag';
+  if (h.bank.has(template)) return 'bank';
+  return 'missing';
+}
+async function renderEquipTab(el) {
+  el.innerHTML = `<div class="tab grid-2">
+    <div class="panel card">
+      <h3>Ce qu'il porte <span class="muted" id="eq-meta"></span></h3>
+      <div class="stuff-doll">
+        <div class="stuff-grid-main" id="eq-grid-main"></div>
+        <div class="muted small" style="margin-top:6px;font-weight:600">Dofus</div>
+        <div class="stuff-grid-dofus" id="eq-grid-dofus"></div>
+      </div>
+      <p class="muted small" style="margin:8px 0 0">Cadenas : l'équipement automatique ne touche plus à cet emplacement (clique pour verrouiller ou déverrouiller). Mettre un stuff verrouille ses emplacements.</p>
+    </div>
+    <div class="panel card">
+      <h3>Mes stuffs <span class="muted" id="eq-count"></span></h3>
+      <div id="eq-stuffs" class="eq-stuffs"><p class="muted">Chargement…</p></div>
+    </div>
+  </div>`;
+  el.addEventListener('click', async e => {
+    const b = current();
+    const lockEl = e.target.closest('[data-eq-lock]');
+    if (lockEl && b?.meta.running) {
+      const slot = Number(lockEl.dataset.eqLock), locked = lockEl.dataset.locked === '1';
+      api(`/api/bots/${encodeURIComponent(b.meta.key)}/equip`, {method: 'POST', body: {action: 'lock', slot, locked: !locked}})
+        .then(() => toast(`Emplacement ${stuffSlotName(slot)} ${!locked ? 'verrouillé' : 'déverrouillé'}.`))
+        .catch(x => toast(x.message, true));
+      return;
+    }
+    const btn = e.target.closest('[data-eq-apply],[data-eq-craft],[data-eq-edit]');
+    const s = btn && (store.stuffList || []).find(x => x.id === (btn.dataset.eqApply || btn.dataset.eqCraft || btn.dataset.eqEdit));
+    if (!s) return;
+    if (btn.dataset.eqApply) return equipStuffOnBot(b, s.slots, s.name);
+    if (btn.dataset.eqCraft) {
+      const h = stuffHoldings(b);
+      const items = Object.entries(s.slots).filter(([slot, t]) => pieceWhere(h, slot, t) === 'missing').map(([, t]) => ({template: t, qty: 1}));
+      return stuffToAtelier(items, s.name);
+    }
+    if (btn.dataset.eqEdit) {
+      store.stuffDraft = Object.fromEntries(Object.entries(s.items));
+      store.stuffId = s.id;
+      store.stuffName = s.name;
+      store.tab = 'stuffs';
+      $('#tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'stuffs'));
+      renderTab();
+    }
+  });
+  try { store.stuffList = (await api('/api/stuffs')).stuffs || []; }
+  catch (x) { if ($('#eq-stuffs')) $('#eq-stuffs').innerHTML = `<p class="muted bad">${esc(x.message)}</p>`; return; }
+  store.equipSig = null;
+  updateEquipTab(current(), true);
+}
+function updateEquipTab(b, force = false) {
+  if (!$('#eq-stuffs')) return;
+  const sheet = sheetOf(b?.state);
+  // redrawn when what it wears changes, or its bag / bank gets or loses a piece of one of the stuffs (not after every loot)
+  const relevant = new Set((store.stuffList || []).flatMap(s => Object.values(s.slots)));
+  const held = [...(b?.inventory?.items || []).filter(it => it.pos === -1).map(it => it.template), ...(b?.inventory?.bank?.items || []).map(([t]) => `b${t}`)]
+    .filter(t => relevant.has(typeof t === 'number' ? t : Number(t.slice(1)))).sort();
+  const sig = JSON.stringify([b?.meta.key, b?.meta.running, !!sheet, sheet?.equipment?.map(e => [e.slot, e.template, e.locked]), held, b?.state?.level, (store.stuffList || []).map(s => s.id + s.updated)]);
+  if (!force && sig === store.equipSig) return;
+  store.equipSig = sig;
+  // the doll: what it wears now
+  const worn = new Map((sheet?.equipment || []).map(e => [e.slot, e]));
+  const card = ([slot, label]) => {
+    const e = worn.get(slot), icon = e ? itemIcon(e.template) : '';
+    return `<div class="stuff-slot-card${e ? ' on' : ''}" data-eq-lock="${slot}" data-locked="${e?.locked ? 1 : 0}" title="${esc(e ? `${label} : ${e.name}${e.locked ? ' (verrouillé)' : ''}` : `${label} : vide`)}">
+      ${icon ? `<img src="${icon}" alt="">` : `<span class="s-lbl${e ? ' named' : ''}">${esc(e ? e.name : label)}</span>`}${e?.locked ? '<span class="ms s-lock">lock</span>' : ''}
+    </div>`;
+  };
+  $('#eq-grid-main').innerHTML = STUFF_MAIN_SLOTS.map(card).join('');
+  $('#eq-grid-dofus').innerHTML = STUFF_DOFUS_SLOTS.map(card).join('');
+  $('#eq-meta').textContent = !b ? '' : !b.meta.running ? 'bot arrêté' : sheet ? `${worn.size} / 16 pièce(s)` : 'fiche en attente';
+  // the stuffs, with where each piece is
+  const list = store.stuffList || [], h = stuffHoldings(b);
+  $('#eq-count').textContent = list.length ? `${list.length}` : '';
+  if (!list.length) { $('#eq-stuffs').innerHTML = '<p class="muted" style="margin:0">Aucun stuff enregistré : compose-en un dans l\'onglet Stuffs puis « Enregistrer ».</p>'; return; }
+  $('#eq-stuffs').innerHTML = list.map(s => {
+    const pieces = Object.entries(s.slots).map(([slot, t]) => ({slot: Number(slot), template: t, item: s.items[slot], where: pieceWhere(h, slot, t)}));
+    const n = {worn: 0, bag: 0, bank: 0, missing: 0};
+    for (const p of pieces) n[p.where]++;
+    const sum = [n.worn && `${n.worn} porté(s)`, n.bag && `${n.bag} dans le sac`, n.bank && `${n.bank} en banque`, n.missing && `${n.missing} à obtenir`].filter(Boolean).join(' · ');
+    return `<div class="eq-stuff">
+      <div class="eq-head"><b>${esc(s.name)}</b><span class="muted small">${pieces.length} pièce(s)</span></div>
+      <div class="eq-icons">${pieces.map(p => `<span class="eq-piece ${p.where}" title="${esc(`${stuffSlotName(p.slot)} : ${p.item?.name || `objet ${p.template}`} (${WHERE_TEXT[p.where]})`)}">${itemIcon(p.template) ? `<img src="${itemIcon(p.template)}" alt="">` : '<span class="ms">inventory_2</span>'}</span>`).join('')}</div>
+      <div class="eq-sum">${sum}</div>
+      <div class="stuff-check" id="eq-check-${s.id}"></div>
+      <div class="eq-actions">
+        <button type="button" class="btn small primary" data-eq-apply="${s.id}"${!b?.meta.running || n.worn === pieces.length || !n.bag ? ' disabled' : ''} title="${!b?.meta.running ? 'Le bot doit tourner' : n.worn === pieces.length ? 'Il porte déjà tout ce stuff' : !n.bag ? "Aucune pièce de ce stuff dans son sac" : 'Il met les pièces de son sac'}"><span class="ms">shield_person</span>Équiper</button>
+        ${n.missing ? `<button type="button" class="btn small" data-eq-craft="${s.id}"><span class="ms">handyman</span>Fabriquer ce qui manque</button>` : ''}
+        <button type="button" class="btn small" data-eq-edit="${s.id}"><span class="ms">edit</span>Modifier</button>
+      </div>
+    </div>`;
+  }).join('');
+  // what it can wear of each stuff (levels, conditions)
+  for (const s of list) {
+    api('/api/stuffs/check', {method: 'POST', body: {bot: b?.meta.key || '', slots: s.slots}})
+      .then(r => { const box = $(`#eq-check-${s.id}`); if (box) box.innerHTML = stuffCheckHtml(r); })
+      .catch(() => {});
+  }
+}
+
+// --- Hero team (Équipe tab): the game's hero mode (DracoHeroes) run from the app -----------------------------------------
+// Characters of the bot's OTHER game accounts (same Draco account) join each of its fights and the server's AI plays their
+// turns; the bot reads and changes its team through the "Mes héros" window of the Draco client (ZDH…, draco-bot.mjs).
+const heroCard = (c, extra = '') => `<div class="hero-chip" title="${esc(`${c.name} — ${CLASS_NAMES[c.classId] || ''} niveau ${c.level}${c.account ? ` · compte ${c.account}` : ''}`)}">
+    <img src="${classIcon(c.classId, c.sex)}" alt=""><div><b>${esc(c.name)}</b><span>${CLASS_NAMES[c.classId] || ''} ${c.level}${c.account ? ` · ${esc(c.account)}` : ''}</span></div>${extra}</div>`;
+
+function renderTeamTab(el) {
+  el.innerHTML = `<div class="tab">
+    <div class="panel card">
+      <h3>Équipe actuelle <span class="muted" id="team-meta"></span></h3>
+      <div id="team"></div>
+    </div>
+    <div class="panel card" id="team-builder-card">
+      <h3>Composer l'équipe complète <span class="muted" id="builder-meta"></span></h3>
+      <div id="team-builder"><p class="muted">Chargement de la composition…</p></div>
+    </div>
+  </div>`;
+  $('#team').addEventListener('click', teamAction);
+  $('#team').addEventListener('change', teamToggle);
+  $('#team').addEventListener('submit', teamCreate);
+  $('#team-builder').addEventListener('click', teamBuilderAction);
+  $('#team-builder').addEventListener('change', teamBuilderChange);
+}
+
+function updateTeam(b) {
+  const el = $('#team');
+  if (!el || !b) return;
+  const s = b.state || {}, t = s.team, o = s.options || {}, running = b.meta.running;
+  let html;
+  if (!running) html = '<p class="muted" style="margin:0">Le bot est arrêté : relance-le pour gérer son équipe de héros.</p>';
+  else if (t === undefined) html = '<p class="wm-warn" style="margin:0">Ce bot a été lancé avant le mode héros : arrête-le puis relance-le pour lui donner une équipe.</p>';
+  else if (!t) html = '<p class="muted" style="margin:0">Lecture de son équipe en jeu…</p>';
+  else {
+    const full = t.heroes.length >= t.max;
+    const others = [...store.bots.values()].filter(x => x !== b && x.meta.running && x.state?.id && !t.heroes.some(h => h.id === x.state.id));
+    const HUNT_MODES = [
+      ['moyen', 'Moyen (recommandé) : moyenne de l\'équipe, tout le monde progresse'],
+      ['faible', 'Prudent : niveau du héros le plus faible pour qu\'il survive'],
+      ['chef', 'Chef seul : niveau du chef (les héros faibles risquent de mourir)']
+    ];
+    html = `<p class="hint" style="margin-top:0">Mode héros : jusqu'à ${t.max} personnages de ses <b>autres</b> comptes combattent avec lui. L'IA joue leurs tours et ils ne meurent pas sur la carte.</p>
+      <div class="hero-team">${heroCard({...t.leader, name: nameOf(b), account: ''}, '<em class="lead">chef</em>')}${t.heroes.map(h => heroCard(h, `<button class="btn icon small" type="button" data-hero-remove="${h.id}" title="Retirer de l'équipe" aria-label="Retirer ${esc(h.name)}"><span class="ms">close</span></button>`)).join('')}</div>
+      ${t.queued ? `<p class="wm-warn">${t.queued} changement(s) en attente de la fin du combat.</p>` : ''}
+      <div class="form-grid" style="margin:14px 0 6px">
+        <label class="field"><span>Niveau des monstres chassés en équipe</span>
+          <select data-hero-opt-select="teamHunt">
+            ${HUNT_MODES.map(([val, lbl]) => `<option value="${val}" ${(o.teamHunt || 'moyen') === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <p class="hint" style="margin:0 0 10px">En ce moment : chasse au niveau <b>${t.huntLevel || s.level || 1}</b>${t.heroes.length ? ` (équipe de ${t.heroes.length + 1} persos)` : ''}.${t.heroDeaths ? ` <span class="bad">Héros tombés en combat : ${t.heroDeaths}</span>.` : ''}</p>
+      ${t.heroes.length ? `<div class="form-grid" style="margin:8px 0 4px">
+        <label class="check"><input type="checkbox" data-hero-opt="heroLoot" ${o.heroLoot !== false ? 'checked' : ''}><span>Il ramasse le butin et les kamas de ses héros (et vend tout à l'HDV)</span></label>
+        <label class="check"><input type="checkbox" data-hero-opt="heroHeal" ${o.heroHeal !== false ? 'checked' : ''}><span>Ses héros sont soignés après chaque combat</span></label></div>` : ''}
+      ${others.length ? `<div class="list compact" style="margin-top:10px">${others.map(x => `<div class="item-row"><span>${esc(nameOf(x))} <span class="muted">joue avec son propre bot (compte ${esc(x.meta.account)})</span></span><button class="btn small" type="button" data-hero-bot="${esc(x.meta.key)}" ${full ? 'disabled' : ''}><span class="ms">group_add</span>En faire un héros</button></div>`).join('')}</div>` : ''}
+      ${t.accounts.length ? `<details class="more" data-hero-details style="margin-top:10px"><summary>Créer un nouveau héros sur un compte</summary>
+        <form class="hero-create form-grid">
+          <label class="field"><span>Compte de jeu</span><select name="account">${t.accounts.map(a => `<option value="${a.id}">${esc(a.name)} (${a.characters} perso.)</option>`).join('')}</select></label>
+          <label class="field"><span>Nom</span><input type="text" name="name" placeholder="3 à 20 lettres" maxlength="20" required></label>
+          <label class="field"><span>Classe</span><select name="classe">${CLASS_KEYS.map((k, i) => `<option value="${k}">${CLASS_NAMES[i + 1]}</option>`).join('')}</select></label>
+          <label class="field"><span>Sexe</span><select name="sex"><option value="0">Masculin</option><option value="1">Féminin</option></select></label>
+          <div class="row"><button class="btn primary" type="submit"><span class="ms">person_add</span>Créer et ajouter</button></div>
+        </form></details>` : `<p class="hint" style="margin-top:10px">Pour créer un héros, il faut un autre compte de jeu sur le même compte Draco que celui du bot : crée-en sur le site ou dans le launcher (« comptes en 1 clic »), puis relis l'équipe.</p>`}
+      <div class="row" style="margin-top:10px"><button class="btn small" type="button" data-hero-refresh title="Relit l'équipe, les personnages disponibles et les comptes de jeu (hors combat)"><span class="ms">refresh</span>Relire l'équipe en jeu</button>${t.heroes.length ? `<button class="btn danger" type="button" data-hero-clear><span class="ms">group_remove</span>Le faire combattre seul</button>` : ''}</div>`;
+  }
+  const meta = $('#team-meta');
+  if (meta) meta.textContent = t ? `${t.heroes.length}/${t.max} héros` : '';
+  if (el.dataset.html !== html) {
+    const form = el.querySelector('.hero-create'), open = !!el.querySelector('[data-hero-details]')?.open;
+    const values = form ? Object.fromEntries([...form.elements].filter(x => x.name).map(x => [x.name, x.value])) : null;
+    el.innerHTML = html;
+    el.dataset.html = html;
+    const details = el.querySelector('[data-hero-details]'), form2 = el.querySelector('.hero-create');
+    if (details && open) details.open = true;
+    if (form2 && values) for (const [k, v] of Object.entries(values)) if (form2.elements[k] && [...(form2.elements[k].options || [{value: v}])].some(op => op.value === v)) form2.elements[k].value = v;
+  }
+  updateTeamBuilder(b);
+}
+
+function updateTeamBuilder(b) {
+  const el = $('#team-builder');
+  if (!el || !b) return;
+  const s = b.state || {}, t = s.team, running = b.meta.running;
+  if (!running || !t) {
+    el.innerHTML = '<p class="muted" style="margin:0">Lance le bot pour composer et valider son équipe.</p>';
+    return;
+  }
+  const allPool = [];
+  const inTeam = new Set(t.heroes.map(h => h.id));
+  for (const h of t.heroes) allPool.push({...h, selected: true});
+  for (const c of t.candidates) if (!inTeam.has(c.id)) allPool.push({...c, selected: false});
+  allPool.sort((a, c) => (a.account || '').localeCompare(c.account || '') || c.level - a.level);
+
+  const byAccount = new Map();
+  for (const p of allPool) {
+    const acc = p.account || 'Autre';
+    if (!byAccount.has(acc)) byAccount.set(acc, []);
+    byAccount.get(acc).push(p);
+  }
+
+  let html = `<p class="hint" style="margin-top:0">Coche les personnages de tes autres comptes que tu souhaites dans l'équipe (1 max par compte, jusqu'à ${t.max} héros au total) puis clique sur <b>Appliquer l'équipe complète</b> pour que le bot les ajoute et parte farmer avec eux.</p>`;
+  html += `<div class="team-accounts-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0">`;
+  for (const [acc, chars] of byAccount) {
+    html += `<div class="panel" style="padding:10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line)">
+      <b style="font-size:13px;display:block;margin-bottom:6px"><span class="ms" style="font-size:16px;vertical-align:-3px;color:var(--gold)">account_circle</span> Compte ${esc(acc)}</b>
+      <div style="display:grid;gap:6px">
+        <label class="check" style="font-size:12.5px"><input type="radio" name="builder-acc-${esc(acc)}" data-builder-acc="${esc(acc)}" value="0" ${chars.every(c => !c.selected) ? 'checked' : ''}><span><i class="muted">Aucun héros sur ce compte</i></span></label>
+        ${chars.map(c => `
+          <label class="check" style="font-size:12.5px;display:flex;align-items:center;gap:6px">
+            <input type="radio" name="builder-acc-${esc(acc)}" data-builder-acc="${esc(acc)}" value="${c.id}" ${c.selected ? 'checked' : ''}>
+            <img src="${classIcon(c.classId, c.sex)}" alt="" style="width:20px;height:20px;border-radius:4px">
+            <span><b>${esc(c.name)}</b> (${CLASS_NAMES[c.classId] || ''} niv. ${c.level})</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>`;
+  }
+  html += `</div>`;
+
+  html += `<div class="row" style="margin-top:14px;gap:8px">
+    <button class="btn primary" type="button" data-builder-apply><span class="ms">group_add</span>Appliquer l'équipe complète</button>
+    <button class="btn" type="button" data-builder-max title="Sélectionne automatiquement le plus haut niveau de chaque compte"><span class="ms">auto_fix_high</span>Équipe max (hauts niveaux)</button>
+    <button class="btn danger" type="button" data-builder-none><span class="ms">clear_all</span>Tout décocher</button>
+  </div>`;
+
+  const bMeta = $('#builder-meta');
+  if (bMeta) bMeta.textContent = `${byAccount.size} compte(s) disponible(s)`;
+  if (el.dataset.html !== html) {
+    el.innerHTML = html;
+    el.dataset.html = html;
+  }
+}
+
+function teamBuilderChange(e) {
+  // Radio change within an account group
+}
+
+async function teamBuilderAction(e) {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const b = current();
+  if (!b?.meta.running) return toast('Le bot doit tourner pour modifier son équipe.', true);
+
+  if (btn.dataset.builderApply !== undefined) {
+    const selected = [];
+    document.querySelectorAll('#team-builder input[type="radio"]:checked').forEach(r => {
+      const val = Number(r.value);
+      if (val > 0) selected.push(val);
+    });
+    if (selected.length > (b.state?.team?.max || 7)) {
+      return toast(`Trop de héros sélectionnés (maximum ${b.state?.team?.max || 7}).`, true);
+    }
+    await heroApi({action: 'set', ids: selected}, `Équipe mise à jour (${selected.length} héros). Le bot farm avec eux.`);
+  } else if (btn.dataset.builderMax !== undefined) {
+    const byAcc = new Map();
+    document.querySelectorAll('#team-builder input[type="radio"]').forEach(r => {
+      const acc = r.dataset.builderAcc;
+      const val = Number(r.value);
+      if (val > 0) {
+        if (!byAcc.has(acc)) byAcc.set(acc, []);
+        byAcc.get(acc).push(r);
+      }
+    });
+    for (const [, radios] of byAcc) {
+      if (radios.length) radios[0].checked = true; // first radio in our sorted list is highest level
+    }
+    toast('Composition hauts niveaux sélectionnée. Clique sur « Appliquer l\'équipe complète » pour valider.');
+  } else if (btn.dataset.builderNone !== undefined) {
+    document.querySelectorAll('#team-builder input[type="radio"][value="0"]').forEach(r => { r.checked = true; });
+    toast('Tous les héros décochés. Clique sur « Appliquer » pour confirmer.');
+  }
+}
+
+/**
+ * The team shown is the one the bot read in the game at its start or at its last change. Opening the tab reads it again
+ * when it is over 30 s old (one ZDH packet): the game accounts made since — accounts in one click — then appear in
+ * "Créer un nouveau héros". Never during a fight (the server refuses team packets there, the bot would only queue it),
+ * at most once every 10 s.
+ */
+function refreshTeam(b, force = false) {
+  const s = b?.state, team = s?.team;
+  if (!b?.meta.running || !team || s.fight) return false;
+  if (!force && (s.now || Date.now()) - (team.at || 0) < 30_000) return false; // both on the bot's clock
+  store.teamAsked ||= {};
+  if (Date.now() - (store.teamAsked[b.meta.key] || 0) < 10_000) return false;
+  store.teamAsked[b.meta.key] = Date.now();
+  api(`/api/bots/${encodeURIComponent(b.meta.key)}/heroes`, {method: 'POST', body: {action: 'refresh'}}).catch(() => {});
+  return true;
+}
+
+async function heroApi(body, ok) {
+  const b = current();
+  if (!b?.meta.running) return toast('Le bot doit tourner pour changer son équipe.', true);
+  try { await api(`/api/bots/${encodeURIComponent(b.meta.key)}/heroes`, {method: 'POST', body}); if (ok) toast(ok); }
+  catch (x) { toast(x.message, true); }
+}
+
+function teamAction(e) {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.heroAdd) return heroApi({action: 'add', ids: [Number(t.dataset.heroAdd)]}, 'Il rejoint l\'équipe.');
+  if (t.dataset.heroRemove) return heroApi({action: 'remove', id: Number(t.dataset.heroRemove)}, 'Il quitte l\'équipe.');
+  if (t.dataset.heroClear !== undefined) { if (confirm('Retirer tous les héros de son équipe ?')) heroApi({action: 'clear'}, 'Il combattra seul.'); return; }
+  if (t.dataset.heroRefresh !== undefined) {
+    const b = current();
+    if (b?.state?.fight) return toast("Il est en combat : relis l'équipe juste après (le serveur ne la donne pas pendant un combat).", true);
+    return toast(refreshTeam(b, true) ? 'Équipe relue en jeu.' : 'Équipe déjà relue il y a quelques secondes.');
+  }
+  if (t.dataset.heroBot) heroFromBot(t.dataset.heroBot);
+}
+
+/** Another running bot of the same Draco account becomes a hero: its bot stops (after its fight), then it joins. */
+async function heroFromBot(key) {
+  const leader = current(), other = store.bots.get(key);
+  if (!leader || !other?.state?.id) return;
+  if (!confirm(`Arrêter le bot de ${nameOf(other)} (après son combat) pour qu'il rejoigne l'équipe de ${nameOf(leader)} comme héros ?`)) return;
+  const id = other.state.id;
+  try { await api(`/api/bots/${encodeURIComponent(key)}/stop`, {method: 'POST', body: {}}); } catch (x) { return toast(x.message, true); }
+  toast(`${nameOf(other)} rejoindra l'équipe dès que son bot sera arrêté.`);
+  for (let i = 0; i < 240 && store.bots.get(key)?.meta.running; i++) await new Promise(r => setTimeout(r, 2000)); // the end of its fight
+  if (store.bots.get(key)?.meta.running) return toast(`${nameOf(other)} n'est pas encore arrêté : ajoute-le plus tard.`, true);
+  await new Promise(r => setTimeout(r, 3000)); // the server lets its account go
+  try { await api(`/api/bots/${encodeURIComponent(leader.meta.key)}/heroes`, {method: 'POST', body: {action: 'add', ids: [id]}}); toast(`${nameOf(other)} rejoint l'équipe de ${nameOf(leader)}.`); }
+  catch (x) { toast(x.message, true); }
+}
+
+function teamToggle(e) {
+  const opt = e.target.dataset?.heroOpt;
+  const selOpt = e.target.dataset?.heroOptSelect;
+  const b = current();
+  if (!b?.meta.running) return;
+  if (opt) {
+    api(`/api/bots/${encodeURIComponent(b.meta.key)}/set`, {method: 'POST', body: {options: {[opt]: e.target.checked}}}).then(() => toast('Réglage de l\'équipe appliqué.')).catch(x => toast(x.message, true));
+  } else if (selOpt) {
+    api(`/api/bots/${encodeURIComponent(b.meta.key)}/set`, {method: 'POST', body: {options: {[selOpt]: e.target.value}}}).then(() => toast('Niveau de chasse de l\'équipe appliqué.')).catch(x => toast(x.message, true));
+  }
+}
+
+function teamCreate(e) {
+  if (!e.target.matches('.hero-create')) return;
+  e.preventDefault();
+  const f = e.target;
+  heroApi({action: 'create', account: Number(f.elements.account.value), name: f.elements.name.value.trim(), classe: f.elements.classe.value, female: f.elements.sex.value === '1'}, 'Création du héros demandée : il rejoint l\'équipe s\'il y a de la place.');
+  f.elements.name.value = '';
 }
 
 // --- Log --------------------------------------------------------------------------------------------------------------
@@ -1004,7 +2977,7 @@ function renderSettings(el) {
         <div class="row" style="margin-top:12px"><button class="btn primary" type="submit" ${running ? '' : 'disabled'}><span class="ms">check</span>Appliquer</button>
           <button class="btn" type="button" id="zone-here" ${running && s.map ? '' : 'disabled'}><span class="ms">my_location</span>Zone autour de sa carte</button></div>
       </form>
-      <p class="hint">Avec une liste de monstres à chasser, il ne va que sur les cartes où ils apparaissent et n'attaque que les groupes qui en ont un, quel que soit leur niveau (toujours dans la limite du facteur). La zone compte en cartes autour du centre (coordonnées).</p></div>
+      <p class="hint">Avec une liste de monstres à chasser, il ne va que sur les cartes où ils apparaissent et n'attaque que les groupes qui en ont un, quel que soit leur niveau (toujours dans la limite du facteur). La zone compte en cartes autour du centre (coordonnées).${o.zoneSubAreas?.length ? ` Zone de farm choisie sur la carte du monde : <b>${esc(o.zoneLabel || `${o.zoneSubAreas.length} sous-zone(s)`)}</b> (onglet <a href="#" data-tab-go="monde">Monde</a>) ; un centre ci-dessus la remplace.` : ' Pour farmer une sous-zone précise, choisis-la sur la carte du monde (onglet <a href="#" data-tab-go="monde">Monde</a>).'}</p></div>
     <div class="panel card" data-group="planning"><h3>Planning <span class="muted" id="plan-state"></span></h3>
       <form id="plan-form"><p class="muted" style="margin:0">Chargement…</p></form>
       <p class="hint">L'application lance ce bot au début de la plage et l'arrête à la fin (il finit son combat), avec ses derniers réglages. Une plage qui finit avant de commencer (22:00 → 06:00) passe minuit. Elle doit rester ouverte sur ce PC.</p></div>
@@ -1029,6 +3002,7 @@ function renderSettings(el) {
           <label class="check"><input type="checkbox" name="autoBoost" ${o.autoBoost !== false ? 'checked' : ''}><span>Placer ses points de caractéristique et de sort</span></label>
           <label class="check"><input type="checkbox" name="autoEquip" ${o.autoEquip !== false ? 'checked' : ''}><span>Porter le meilleur équipement de son sac</span></label>
           <label class="check"><input type="checkbox" name="healBeforeFight" ${o.healBeforeFight !== false ? 'checked' : ''}><span>Se soigner avant chaque combat avec ses consommables</span></label>
+          <label class="check"><input type="checkbox" name="gather" ${o.gather === true ? 'checked' : ''}><span>Récolter avec ses métiers de récolte (bois, minerais, céréales, plantes, poissons) ; l'outil se donne avec <code>.metier</code></span></label>
         </div>
         <div class="form-grid" style="margin-top:12px">
           <label class="field"><span>Build (où vont les points)</span><select name="build">${[['auto', 'Auto : élément de ses sorts'], ['force', 'Force'], ['intelligence', 'Intelligence'], ['chance', 'Chance'], ['agilite', 'Agilité'], ['vitalite', 'Vitalité'], ['sagesse', 'Sagesse']].map(([v, l]) => `<option value="${v}" ${(o.build || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1067,7 +3041,7 @@ function renderSettings(el) {
   $('#prog-form').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, reserve = f.elements.healReserve.value.trim();
-    const options = {autoBoost: f.elements.autoBoost.checked, autoEquip: f.elements.autoEquip.checked, healBeforeFight: f.elements.healBeforeFight.checked, build: f.elements.build.value, healReserve: reserve === '' ? null : Number(reserve)};
+    const options = {autoBoost: f.elements.autoBoost.checked, autoEquip: f.elements.autoEquip.checked, healBeforeFight: f.elements.healBeforeFight.checked, gather: f.elements.gather.checked, build: f.elements.build.value, healReserve: reserve === '' ? null : Number(reserve)};
     try { await api(`/api/bots/${encodeURIComponent(b.meta.key)}/set`, {method: 'POST', body: {options}}); toast('Réglages de progression appliqués.'); }
     catch (x) { toast(x.message, true); }
   });
@@ -1158,6 +3132,7 @@ async function wireHunt(b, o) {
     e.preventDefault();
     const f = e.target, num = name => { const v = f.elements[name].value.trim(); return v === '' ? null : Number(v); };
     const options = {...lists, zoneCenter: f.elements.zoneCenter.value.trim() || null, zoneRadius: num('zoneRadius'), stopLevel: num('stopLevel'), stopKamas: num('stopKamas')};
+    if (options.zoneCenter) Object.assign(options, {zoneSubAreas: [], zoneLabel: null}); // a centre replaces the zone of the world map
     try { await api(`/api/bots/${encodeURIComponent(b.meta.key)}/set`, {method: 'POST', body: {options}}); toast('Chasse ciblée appliquée.'); }
     catch (x) { toast(x.message, true); }
   });
@@ -1224,7 +3199,7 @@ function wireAlerts() {
 function updateSettingsInfo(b) {
   const s = b.state || {};
   const style = $('#style-info');
-  if (style) style.textContent = s.zone ? `zone : ${s.zone.label} (rayon ${s.zone.radius})` : '';
+  if (style) style.textContent = s.zone ? (s.zone.subAreas ? `zone de farm : ${s.zone.label}` : `zone : ${s.zone.label} (rayon ${s.zone.radius})`) : '';
   const info = $('#range-info');
   if (info) info.textContent = s.range ? `en ce moment : cartes de niveau ${s.range.minLevel} à ${s.range.maxLevel}, facteur ${String(s.factorNow ?? '').replace('.', ',')}` : '';
   const cancel = $('#cancel-goal');
@@ -1373,7 +3348,7 @@ async function openDraco() {
     return;
   }
   body.innerHTML = `<form id="draco-form" class="login-form" style="text-align:left">
-      <p class="muted" style="margin:0">Connecte ton compte Draco (site et launcher) : ses comptes de jeu s'ajoutent à ceux du bot sur ce PC.</p>
+      <p class="muted" style="margin:0">Connecte ton compte Draco (site et launcher) : ses comptes de jeu s'ajoutent à ceux du bot sur ce PC${store.info.site ? `, et tu pourras piloter tes bots depuis partout sur ${esc(store.info.site.phone)}` : ''}.</p>
       <label class="field"><span>Adresse e-mail</span><input type="email" name="email" autocomplete="username" required></label>
       <label class="field"><span>Mot de passe</span><input type="password" name="password" autocomplete="current-password" required></label>
       <div class="row"><button class="btn primary" type="submit"><span class="ms">login</span>Se connecter</button></div>
@@ -1406,11 +3381,21 @@ async function openPhone() {
   store.info = await fetch('/api/info', {credentials: 'same-origin'}).then(r => r.json()).catch(() => store.info);
   if (store.info.extension) return openPhoneSite(dlg, body);
   const addresses = store.info.addresses || [];
-  body.innerHTML = `<div class="notice">Mot de passe à taper sur le téléphone : <b style="font-size:16px">${esc(store.info.password || '')}</b></div>
+  const site = store.info.site;
+  const siteBlock = !site ? '' : site.email
+    ? `<div class="notice"><b>Depuis partout</b> (4G, autre Wi-Fi) : ouvre <code>${esc(site.phone)}</code> et connecte-toi avec <b>${esc(site.email)}</b>.${site.online ? '' : ' <span class="muted">(liaison avec le site en cours…)</span>'}</div>
+      <div class="addr"><div class="item"><div class="qr" id="qr-site"></div></div></div>
+      <div class="row"><button class="btn danger" type="button" id="site-off"><span class="ms">link_off</span>Couper l'accès depuis le site</button></div>`
+    : `<div class="notice">Pour piloter tes bots depuis partout sur <code>${esc(site.phone)}</code>, connecte ton compte Draco sur ce PC (bouton <b>Compte Draco</b>).</div>`;
+  body.innerHTML = `${siteBlock}<div class="notice">Mot de passe à taper sur le téléphone (même Wi-Fi) : <b style="font-size:16px">${esc(store.info.password || '')}</b></div>
     <div class="addr">${addresses.length ? addresses.map((a, i) => `<div class="item"><div class="muted" style="font-size:12.5px;font-weight:600">${esc(a.kind)}</div><code>${esc(a.url)}</code><div class="qr" id="qr-${i}"></div></div>`).join('') : '<div class="notice bad">Aucune adresse réseau trouvée.</div>'}</div>
     <p class="hint" style="margin:0">Le téléphone doit être sur le même Wi-Fi que ce PC. L'adresse Tailscale marche partout si Tailscale est installé sur le téléphone.</p>
     <form id="pw-form" class="row"><label class="field grow"><span>Nouveau mot de passe</span><input type="text" name="password" minlength="6" required autocomplete="off"></label><button class="btn" type="submit">Changer</button></form>`;
   if (!dlg.open) dlg.showModal();
+  $('#site-off')?.addEventListener('click', async () => {
+    try { await api('/api/site-relay', {method: 'DELETE', body: {}}); toast('Accès depuis le site coupé.'); openPhone(); }
+    catch (x) { toast(x.message, true); }
+  });
   $('#pw-form').addEventListener('submit', async e => {
     e.preventDefault();
     try { await api('/api/password', {method: 'POST', body: {password: new FormData(e.target).get('password')}}); toast('Mot de passe changé : les téléphones devront se reconnecter.'); openPhone(); }
@@ -1419,7 +3404,8 @@ async function openPhone() {
   try {
     const qrcode = await loadQr();
     addresses.forEach((a, i) => { const qr = qrcode(0, 'M'); qr.addData(a.url); qr.make(); const el = $(`#qr-${i}`); if (el) el.innerHTML = qr.createSvgTag(5, 8); });
-  } catch { addresses.forEach((a, i) => { const el = $(`#qr-${i}`); if (el) el.remove(); }); }
+    if (site?.email && $('#qr-site')) { const qr = qrcode(0, 'M'); qr.addData(site.phone); qr.make(); $('#qr-site').innerHTML = qr.createSvgTag(5, 8); }
+  } catch { addresses.forEach((a, i) => { const el = $(`#qr-${i}`); if (el) el.remove(); }); $('#qr-site')?.remove(); }
 }
 /** Launcher extension: the phone goes through the Draco site, signed in with the same Draco account. */
 async function openPhoneSite(dlg, body) {

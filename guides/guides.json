@@ -1,0 +1,66 @@
+[
+ {
+  "slug": "regle-des-3-vies",
+  "date": "2026-11-24T17:14:51+01:00",
+  "rubrique": "Règles de Draco",
+  "plat": "2026-11-24-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "La règle des 3 vies sur Draco : comment garder tes personnages",
+    "chapeau": "Sur Draco, chaque personnage n'a que 3 vies, et chaque combat perdu en coûte une. Voici ce qui compte, ce qui ne compte pas, et comment protéger ton personnage et ton équipement."
+   },
+   "en": {
+    "titre": "The 3-lives rule on Draco: how to keep your characters",
+    "chapeau": "On Draco, every character has only 3 lives, and every lost fight costs one. Here is what counts, what doesn't, and how to protect your character and your equipment."
+   },
+   "es": {
+    "titre": "La regla de las 3 vidas en Draco: cómo conservar tus personajes",
+    "chapeau": "En Draco, cada personaje solo tiene 3 vidas, y cada combate perdido cuesta una. Esto es lo que cuenta, lo que no cuenta y cómo proteger a tu personaje y tu equipo."
+   },
+   "de": {
+    "titre": "Die 3-Leben-Regel auf Draco: So behältst du deine Charaktere",
+    "chapeau": "Auf Draco hat jeder Charakter nur 3 Leben, und jeder verlorene Kampf kostet eines. Hier erfährst du, was zählt, was nicht zählt und wie du deinen Charakter und deine Ausrüstung schützt."
+   },
+   "it": {
+    "titre": "La regola delle 3 vite su Draco: come tenere i tuoi personaggi",
+    "chapeau": "Su Draco ogni personaggio ha solo 3 vite, e ogni combattimento perso ne costa una. Ecco cosa conta, cosa non conta e come proteggere il tuo personaggio e il tuo equipaggiamento."
+   },
+   "pt": {
+    "titre": "A regra das 3 vidas em Draco: como manter as tuas personagens",
+    "chapeau": "Em Draco, cada personagem só tem 3 vidas, e cada combate perdido custa uma. Eis o que conta, o que não conta e como proteger a tua personagem e o teu equipamento."
+   }
+  }
+ },
+ {
+  "slug": "mode-heros",
+  "date": "2026-11-27T11:59:51+01:00",
+  "rubrique": "Progresser",
+  "plat": "2026-11-27-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "Le mode héros sur Draco : une équipe de 8 dans une seule fenêtre",
+    "chapeau": "Sur Draco, tu peux emmener jusqu'à 7 héros avec ton personnage et jouer tous leurs tours depuis ta propre fenêtre. Voici comment préparer tes comptes, former ton équipe et garder tes héros en vie."
+   },
+   "en": {
+    "titre": "Hero mode on Draco: a team of 8 in a single window",
+    "chapeau": "On Draco, you can take up to 7 heroes along with your character and play all their turns from your own window. Here is how to prepare your accounts, build your team and keep your heroes alive."
+   },
+   "es": {
+    "titre": "El modo héroe en Draco: un equipo de 8 en una sola ventana",
+    "chapeau": "En Draco puedes llevar hasta 7 héroes con tu personaje y jugar todos sus turnos desde tu propia ventana. Así se preparan las cuentas, se forma el equipo y se mantiene a los héroes con vida."
+   },
+   "de": {
+    "titre": "Der Heldenmodus auf Draco: ein 8er-Team in einem einzigen Fenster",
+    "chapeau": "Auf Draco kannst du bis zu 7 Helden mit deinem Charakter mitnehmen und alle ihre Züge aus deinem eigenen Fenster spielen. So bereitest du deine Konten vor, stellst dein Team zusammen und hältst deine Helden am Leben."
+   },
+   "it": {
+    "titre": "La modalità eroe su Draco: una squadra di 8 in una sola finestra",
+    "chapeau": "Su Draco puoi portare fino a 7 eroi con il tuo personaggio e giocare tutti i loro turni dalla tua finestra. Ecco come preparare gli account, formare la squadra e tenere in vita i tuoi eroi."
+   },
+   "pt": {
+    "titre": "O modo herói em Draco: uma equipa de 8 numa só janela",
+    "chapeau": "Em Draco, podes levar até 7 heróis com a tua personagem e jogar todos os turnos deles a partir da tua própria janela. Eis como preparar as contas, formar a equipa e manter os teus heróis vivos."
+   }
+  }
+ }
+]

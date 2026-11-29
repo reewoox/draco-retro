@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La règle des 3 vies sur Draco : comment garder tes personnages | Guides Draco Retro</title>
+<meta name="description" content="Sur Draco, chaque personnage n&#x27;a que 3 vies, et chaque combat perdu en coûte une. Voici ce qui compte, ce qui ne compte pas, et comment protéger ton personnage et ton équipement.">
+<meta name="theme-color" content="#0c0907">
+<link rel="canonical" href="https://draco-retro.com/guide-regle-des-3-vies.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Draco Retro">
+<meta property="og:title" content="La règle des 3 vies sur Draco : comment garder tes personnages | Guides Draco Retro">
+<meta property="og:description" content="Sur Draco, chaque personnage n&#x27;a que 3 vies, et chaque combat perdu en coûte une. Voici ce qui compte, ce qui ne compte pas, et comment protéger ton personnage et ton équipement.">
+<meta property="og:url" content="https://draco-retro.com/guide-regle-des-3-vies.html">
+<meta property="og:image" content="https://draco-retro.com/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.ico">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/site.css?v=521653ea84">
+<style>
+.guide-art{max-width:820px;margin:0 auto;padding:28px 30px;line-height:1.7}.guide-art h1{font-family:Cinzel,serif;font-size:clamp(26px,4vw,38px);line-height:1.2;margin:6px 0 10px}
+.guide-art h2{font-family:Cinzel,serif;line-height:1.25;margin:30px 0 10px}.guide-art h3{line-height:1.3;margin:22px 0 8px}.guide-art p{margin:0 0 14px}
+.guide-art .lead{font-size:1.12em;opacity:.9;max-width:none;margin:0 0 18px}.guides-lead{text-align:center;margin:0 auto 26px}
+.guide-art ul,.guide-art ol{padding-left:22px}.guide-art li{margin:4px 0}.guide-art blockquote{margin:14px 0;padding:4px 16px;border-left:3px solid currentColor;opacity:.85}
+.guide-back{max-width:820px;margin:0 auto 12px}.guide-date{opacity:.7;font-size:.9em}
+.guides-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-top:18px}.guide-card{display:block;padding:18px 20px;text-decoration:none;color:inherit}
+.guide-card h3{margin:6px 0}.guide-card p{margin:0;opacity:.85}
+@media (max-width:600px){.guide-art{padding:20px 16px}}
+</style>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "La règle des 3 vies sur Draco : comment garder tes personnages", "description": "Sur Draco, chaque personnage n'a que 3 vies, et chaque combat perdu en coûte une. Voici ce qui compte, ce qui ne compte pas, et comment protéger ton personnage et ton équipement.", "inLanguage": "fr", "datePublished": "2026-11-24T17:14:51+01:00", "dateModified": "2026-11-24T17:14:51+01:00", "mainEntityOfPage": "https://draco-retro.com/guide-regle-des-3-vies.html", "image": "https://draco-retro.com/assets/og.jpg", "author": {"@type": "Organization", "name": "Draco Retro", "url": "https://draco-retro.com/"}, "publisher": {"@type": "Organization", "name": "Draco Retro", "logo": {"@type": "ImageObject", "url": "https://draco-retro.com/assets/logo.png"}}}</script>
+</head>
+<body>
+<main class="form-page">
+  <div class="wrap">
+    <article class="card guide-art" data-lang="fr" lang="fr">
+      <p class="guide-back"><a href="guides.html">← Tous les guides</a></p>
+      <div class="eyebrow">Règles de Draco</div>
+      <h1>La règle des 3 vies sur Draco : comment garder tes personnages</h1>
+      <p class="lead">Sur Draco, chaque personnage n&#x27;a que 3 vies, et chaque combat perdu en coûte une. Voici ce qui compte, ce qui ne compte pas, et comment protéger ton personnage et ton équipement.</p>
+      <h2>La règle en bref</h2>
+<p>Sur Draco, perdre un combat n'est pas un simple mauvais moment. Depuis le 22 novembre 2026, chaque personnage a <strong>3 vies</strong>. Chaque combat perdu en coûte une, et les vies ne reviennent pas. À la 3e défaite, le personnage est supprimé, avec son inventaire.</p>
+<p>Une seule chose est épargnée : <strong>la banque du compte</strong>. Ce que tu y as rangé reste là, même si le personnage disparaît.</p>
+<p>Cette règle est écrite dans le <a href="reglement.html">règlement du serveur</a>, comme les autres.</p>
+<h2>Les combats qui coûtent une vie</h2>
+<ul>
+<li><strong>Les monstres</strong> : un groupe trop fort, un mauvais placement, et c'est une vie en moins.</li>
+<li><strong>Les donjons</strong> : un combat perdu dans un donjon compte comme les autres.</li>
+<li><strong>Les agressions</strong> : quand on t'attaque et que tu perds, la vie part aussi, même si tu n'as pas choisi ce combat.</li>
+<li><strong>Les percepteurs et les prismes</strong> : ces combats-là comptent également.</li>
+<li><strong>L'abandon</strong> : quitter un combat en cours compte comme une défaite. Abandonner ne sauve donc pas ta vie.</li>
+</ul>
+<p>Un seul type de combat ne coûte rien : les <strong>défis</strong>, ces duels que tu lances contre un autre joueur. Tu peux t'entraîner contre un ami autant que tu veux.</p>
+<h2>Compter tes vies avec .vies</h2>
+<p>En jeu, tape <strong>.vies</strong> dans le chat. La commande affiche les vies qui restent à ton personnage, et aussi celles de tes héros si tu joues en mode héros.</p>
+<p>Prends l'habitude de la taper avant un donjon ou une zone que tu ne connais pas. Avec 3 vies devant toi, tu ne joues pas comme avec une seule.</p>
+<h2>Protéger ce qui compte</h2>
+<h3>Range tes objets précieux en banque</h3>
+<p>À la 3e défaite, tout l'inventaire du personnage disparaît. La banque du compte, elle, reste. Ouvre-la de partout avec <strong>.banque</strong> et ranges-y ce que tu ne veux pas perdre : ressources rares, Dofus, équipement de rechange.</p>
+<p>C'est encore plus important sur Draco, parce que l'équipement ne tombe jamais des monstres : il se fabrique avec les métiers. Une panoplie perdue, ce sont des heures de récolte et de craft à refaire.</p>
+<h3>Ne t'inquiète pas pour les kamas</h3>
+<p>Chaque personnage dispose de 500 millions de kamas, remis à niveau automatiquement toutes les heures. L'argent n'est pas ce que tu risques. Ce qui compte, ce sont tes niveaux, ton équipement et tes ressources.</p>
+<h3>En mode héros, vide les sacs de tes héros</h3>
+<p>En mode héros, le butin de l'équipe revient au chef après chaque combat. Si un héros porte encore des objets, la commande <strong>.heros butin</strong> les rapatrie chez le chef. Tape-la avant une sortie risquée : tes héros ont leurs propres vies, et un héros supprimé perd son inventaire comme n'importe quel personnage.</p>
+<h2>Choisir ses combats</h2>
+<ul>
+<li>Reste dans les zones de ton niveau. Un groupe plus fort que toi peut coûter une vie, et rien ne te la rendra.</li>
+<li>Méfie-toi des monstres agressifs : ils t'attaquent quand tu passes près d'eux. Dans une zone trop forte, regarde où tu marches.</li>
+<li>Soigne-toi avant de lancer un combat. Entrer avec la moitié de tes points de vie, c'est partir avec un handicap.</li>
+<li>Pour tester un sort ou un placement, lance un défi à un ami : ça ne coûte aucune vie.</li>
+</ul>
+<h2>Et si tu joues au bot ?</h2>
+<p>Sur Draco, les bots sont permis par le règlement. La règle des 3 vies vaut pourtant pour chaque personnage, joué à la main comme au bot.</p>
+<p>Le Bot Draco estime chaque combat avant d'attaquer, d'après les vrais points de vie, résistances et sorts des monstres. Il contourne les monstres agressifs trop forts et se soigne avec ses consommables avant chaque combat. Tu peux aussi le régler : style de combat prudent, seuils de soin, monstres à éviter, zone de chasse. Il peut enfin t'envoyer une alerte en cas de défaite, pour que tu saches tout de suite qu'une vie est partie.</p>
+<p>Ces réglages réduisent le risque sans l'effacer. Quand tu te connectes, jette un œil à <strong>.vies</strong>. Tous les réglages du bot sont sur la page <a href="botting.html">Botting</a>.</p>
+<h2>À retenir</h2>
+<ul>
+<li>3 vies par personnage, et elles ne reviennent pas.</li>
+<li>Monstres, donjons, agressions, percepteurs, prismes et abandon coûtent une vie. Les défis, non.</li>
+<li>À la 3e défaite, le personnage et son inventaire disparaissent. La banque du compte reste.</li>
+<li><strong>.vies</strong> compte tes vies et celles de tes héros.</li>
+</ul>
+<p>Une question ? La <a href="aide.html">page d'aide</a> et le <a href="reglement.html">règlement</a> sont là pour ça.</p>
+      <p class="guide-date">Publié le 2026-11-24</p>
+    </article>
+    <article class="card guide-art" data-lang="en" lang="en" hidden>
+      <p class="guide-back"><a href="guides.html">← All guides</a></p>
+      <div class="eyebrow">Guides</div>
+      <h1>The 3-lives rule on Draco: how to keep your characters</h1>
+      <p class="lead">On Draco, every character has only 3 lives, and every lost fight costs one. Here is what counts, what doesn&#x27;t, and how to protect your character and your equipment.</p>
+      <h2>The rule in short</h2>
+<p>On Draco, losing a fight is not just a bad moment. Since 22 November 2026, every character has <strong>3 lives</strong>. Every lost fight costs one, and lives never come back. At the 3rd defeat, the character is deleted along with its inventory.</p>
+<p>Only one thing is spared: <strong>the account's bank</strong>. Whatever you stored there stays, even if the character is gone.</p>
+<p>This rule is written in the <a href="reglement.html">server rules</a>, like all the others.</p>
+<h2>Fights that cost a life</h2>
+<ul>
+<li><strong>Monsters</strong>: a group that is too strong, a bad placement, and that's one life gone.</li>
+<li><strong>Dungeons</strong>: a fight lost in a dungeon counts like any other.</li>
+<li><strong>Aggressions</strong>: when someone attacks you and you lose, the life goes too, even if you didn't choose that fight.</li>
+<li><strong>Tax collectors and prisms</strong>: those fights count as well.</li>
+<li><strong>Forfeiting</strong>: leaving a fight in progress counts as a defeat. Giving up does not save your life.</li>
+</ul>
+<p>Only one kind of fight costs nothing: <strong>duels</strong>, the challenges you send to another player. You can train against a friend as much as you like.</p>
+<h2>Count your lives with .vies</h2>
+<p>In game, type <strong>.vies</strong> in the chat. The command shows the lives your character has left, and your heroes' lives too if you play in hero mode.</p>
+<p>Get into the habit of typing it before a dungeon or an area you don't know. With 3 lives ahead of you, you don't play the same way as with just one.</p>
+<h2>Protect what matters</h2>
+<h3>Keep your valuables in the bank</h3>
+<p>At the 3rd defeat, the character's whole inventory disappears. The account's bank stays. Open it from anywhere with <strong>.banque</strong> and store what you don't want to lose: rare resources, Dofus, spare equipment.</p>
+<p>This matters even more on Draco, because equipment never drops from monsters: it is crafted with professions. A lost set means hours of gathering and crafting to do again.</p>
+<h3>Don't worry about kamas</h3>
+<p>Every character has 500 million kamas, topped up automatically every hour. Money is not what you risk. What counts is your levels, your equipment and your resources.</p>
+<h3>In hero mode, empty your heroes' bags</h3>
+<p>In hero mode, the team's loot goes to the leader after each fight. If a hero still carries items, the <strong>.heros butin</strong> command brings them back to the leader. Type it before a risky outing: your heroes have their own lives, and a deleted hero loses its inventory like any other character.</p>
+<h2>Pick your fights</h2>
+<ul>
+<li>Stay in areas that match your level. A group stronger than you can cost a life, and nothing will give it back.</li>
+<li>Watch out for aggressive monsters: they attack you when you walk near them. In an area that is too strong, watch where you step.</li>
+<li>Heal before starting a fight. Going in with half your health points means starting with a handicap.</li>
+<li>To test a spell or a placement, challenge a friend to a duel: it costs no life.</li>
+</ul>
+<h2>What if you play with a bot?</h2>
+<p>On Draco, bots are allowed by the rules. The 3-lives rule still applies to every character, played by hand or by bot.</p>
+<p>The Draco Bot assesses each fight before attacking, based on the monsters' real health points, resistances and spells. It walks around aggressive monsters that are too strong and heals with its consumables before each fight. You can also tune it: careful fighting style, healing thresholds, monsters to avoid, hunting area. Finally, it can send you an alert when it loses a fight, so you know right away that a life is gone.</p>
+<p>These settings lower the risk without removing it. When you log in, take a look at <strong>.vies</strong>. All the bot settings are on the <a href="botting.html">Botting</a> page.</p>
+<h2>Key points</h2>
+<ul>
+<li>3 lives per character, and they never come back.</li>
+<li>Monsters, dungeons, aggressions, tax collectors, prisms and forfeiting cost a life. Duels don't.</li>
+<li>At the 3rd defeat, the character and its inventory disappear. The account's bank stays.</li>
+<li><strong>.vies</strong> counts your lives and your heroes' lives.</li>
+</ul>
+<p>A question? The <a href="aide.html">help page</a> and the <a href="reglement.html">rules</a> are there for that.</p>
+      <p class="guide-date">Published on 2026-11-24</p>
+    </article>
+    <article class="card guide-art" data-lang="es" lang="es" hidden>
+      <p class="guide-back"><a href="guides.html">← Todas las guías</a></p>
+      <div class="eyebrow">Guías</div>
+      <h1>La regla de las 3 vidas en Draco: cómo conservar tus personajes</h1>
+      <p class="lead">En Draco, cada personaje solo tiene 3 vidas, y cada combate perdido cuesta una. Esto es lo que cuenta, lo que no cuenta y cómo proteger a tu personaje y tu equipo.</p>
+      <h2>La regla en resumen</h2>
+<p>En Draco, perder un combate no es solo un mal momento. Desde el 22 de noviembre de 2026, cada personaje tiene <strong>3 vidas</strong>. Cada combate perdido cuesta una, y las vidas no vuelven. A la 3.ª derrota, el personaje se borra junto con su inventario.</p>
+<p>Solo se salva una cosa: <strong>el banco de la cuenta</strong>. Lo que hayas guardado ahí se queda, aunque el personaje desaparezca.</p>
+<p>Esta regla está escrita en el <a href="reglement.html">reglamento del servidor</a>, como las demás.</p>
+<h2>Los combates que cuestan una vida</h2>
+<ul>
+<li><strong>Los monstruos</strong>: un grupo demasiado fuerte, una mala colocación, y es una vida menos.</li>
+<li><strong>Las mazmorras</strong>: un combate perdido en una mazmorra cuenta como cualquier otro.</li>
+<li><strong>Las agresiones</strong>: cuando te atacan y pierdes, la vida también se va, aunque no hayas elegido ese combate.</li>
+<li><strong>Los recaudadores y los prismas</strong>: esos combates también cuentan.</li>
+<li><strong>Rendirse</strong>: abandonar un combate en curso cuenta como una derrota. Rendirte no salva tu vida.</li>
+</ul>
+<p>Solo un tipo de combate no cuesta nada: los <strong>desafíos</strong>, esos duelos que lanzas contra otro jugador. Puedes entrenar contra un amigo todo lo que quieras.</p>
+<h2>Cuenta tus vidas con .vies</h2>
+<p>En el juego, escribe <strong>.vies</strong> en el chat. El comando muestra las vidas que le quedan a tu personaje, y también las de tus héroes si juegas en modo héroe.</p>
+<p>Acostúmbrate a escribirlo antes de una mazmorra o de una zona que no conoces. Con 3 vidas por delante, no juegas igual que con una sola.</p>
+<h2>Protege lo que importa</h2>
+<h3>Guarda tus objetos valiosos en el banco</h3>
+<p>A la 3.ª derrota, todo el inventario del personaje desaparece. El banco de la cuenta, en cambio, se queda. Ábrelo desde cualquier lugar con <strong>.banque</strong> y guarda ahí lo que no quieras perder: recursos raros, Dofus, equipo de repuesto.</p>
+<p>En Draco esto importa aún más, porque el equipo nunca cae de los monstruos: se fabrica con los oficios. Un set perdido son horas de recolección y fabricación que repetir.</p>
+<h3>No te preocupes por los kamas</h3>
+<p>Cada personaje tiene 500 millones de kamas, repuestos automáticamente cada hora. El dinero no es lo que arriesgas. Lo que cuenta son tus niveles, tu equipo y tus recursos.</p>
+<h3>En modo héroe, vacía las bolsas de tus héroes</h3>
+<p>En modo héroe, el botín del equipo va al líder después de cada combate. Si un héroe aún lleva objetos, el comando <strong>.heros butin</strong> los devuelve al líder. Escríbelo antes de una salida arriesgada: tus héroes tienen sus propias vidas, y un héroe borrado pierde su inventario como cualquier personaje.</p>
+<h2>Elige tus combates</h2>
+<ul>
+<li>Quédate en las zonas de tu nivel. Un grupo más fuerte que tú puede costarte una vida, y nada te la devolverá.</li>
+<li>Cuidado con los monstruos agresivos: te atacan cuando pasas cerca. En una zona demasiado fuerte, mira dónde pisas.</li>
+<li>Cúrate antes de lanzar un combate. Entrar con la mitad de tus puntos de vida es empezar con desventaja.</li>
+<li>Para probar un hechizo o una colocación, lanza un desafío a un amigo: no cuesta ninguna vida.</li>
+</ul>
+<h2>¿Y si juegas con bot?</h2>
+<p>En Draco, los bots están permitidos por el reglamento. Aun así, la regla de las 3 vidas vale para cada personaje, jugado a mano o con bot.</p>
+<p>El Bot Draco estima cada combate antes de atacar, según los verdaderos puntos de vida, resistencias y hechizos de los monstruos. Rodea a los monstruos agresivos demasiado fuertes y se cura con sus consumibles antes de cada combate. También puedes configurarlo: estilo de combate prudente, umbrales de curación, monstruos que evitar, zona de caza. Por último, puede enviarte una alerta en caso de derrota, para que sepas enseguida que se ha ido una vida.</p>
+<p>Estos ajustes reducen el riesgo sin eliminarlo. Cuando te conectes, echa un vistazo a <strong>.vies</strong>. Todos los ajustes del bot están en la página <a href="botting.html">Botting</a>.</p>
+<h2>Para recordar</h2>
+<ul>
+<li>3 vidas por personaje, y no vuelven.</li>
+<li>Monstruos, mazmorras, agresiones, recaudadores, prismas y rendirse cuestan una vida. Los desafíos, no.</li>
+<li>A la 3.ª derrota, el personaje y su inventario desaparecen. El banco de la cuenta se queda.</li>
+<li><strong>.vies</strong> cuenta tus vidas y las de tus héroes.</li>
+</ul>
+<p>¿Una pregunta? La <a href="aide.html">página de ayuda</a> y el <a href="reglement.html">reglamento</a> están para eso.</p>
+      <p class="guide-date">Publicado el 2026-11-24</p>
+    </article>
+    <article class="card guide-art" data-lang="de" lang="de" hidden>
+      <p class="guide-back"><a href="guides.html">← Alle Anleitungen</a></p>
+      <div class="eyebrow">Anleitungen</div>
+      <h1>Die 3-Leben-Regel auf Draco: So behältst du deine Charaktere</h1>
+      <p class="lead">Auf Draco hat jeder Charakter nur 3 Leben, und jeder verlorene Kampf kostet eines. Hier erfährst du, was zählt, was nicht zählt und wie du deinen Charakter und deine Ausrüstung schützt.</p>
+      <h2>Die Regel kurz erklärt</h2>
+<p>Auf Draco ist ein verlorener Kampf nicht nur ein schlechter Moment. Seit dem 22. November 2026 hat jeder Charakter <strong>3 Leben</strong>. Jeder verlorene Kampf kostet eines, und Leben kommen nicht zurück. Bei der 3. Niederlage wird der Charakter samt Inventar gelöscht.</p>
+<p>Nur eines bleibt verschont: <strong>die Bank des Kontos</strong>. Was du dort eingelagert hast, bleibt erhalten, auch wenn der Charakter verschwindet.</p>
+<p>Diese Regel steht in den <a href="reglement.html">Serverregeln</a>, wie alle anderen.</p>
+<h2>Kämpfe, die ein Leben kosten</h2>
+<ul>
+<li><strong>Monster</strong>: eine zu starke Gruppe, eine schlechte Platzierung, und schon ist ein Leben weg.</li>
+<li><strong>Dungeons</strong>: Ein in einem Dungeon verlorener Kampf zählt wie jeder andere.</li>
+<li><strong>Angriffe</strong>: Wenn du angegriffen wirst und verlierst, geht das Leben ebenfalls verloren, auch wenn du dir den Kampf nicht ausgesucht hast.</li>
+<li><strong>Steuereintreiber und Prismen</strong>: Auch diese Kämpfe zählen.</li>
+<li><strong>Aufgeben</strong>: Einen laufenden Kampf zu verlassen, zählt als Niederlage. Aufgeben rettet dein Leben also nicht.</li>
+</ul>
+<p>Nur eine Art von Kampf kostet nichts: <strong>Herausforderungen</strong>, also Duelle, die du gegen einen anderen Spieler startest. Du kannst gegen einen Freund trainieren, so oft du willst.</p>
+<h2>Zähle deine Leben mit .vies</h2>
+<p>Gib im Spiel <strong>.vies</strong> in den Chat ein. Der Befehl zeigt die verbleibenden Leben deines Charakters und auch die deiner Helden, wenn du im Heldenmodus spielst.</p>
+<p>Gewöhne dir an, ihn vor einem Dungeon oder einem unbekannten Gebiet einzugeben. Mit 3 Leben vor dir spielst du anders als mit nur einem.</p>
+<h2>Schütze, was zählt</h2>
+<h3>Lagere Wertvolles in der Bank</h3>
+<p>Bei der 3. Niederlage verschwindet das gesamte Inventar des Charakters. Die Bank des Kontos bleibt. Öffne sie von überall mit <strong>.banque</strong> und lagere dort, was du nicht verlieren willst: seltene Ressourcen, Dofus, Ersatzausrüstung.</p>
+<p>Auf Draco ist das noch wichtiger, denn Ausrüstung fällt nie von Monstern: Sie wird mit Berufen hergestellt. Ein verlorenes Set bedeutet Stunden an Sammeln und Herstellen, die du wiederholen musst.</p>
+<h3>Mach dir keine Sorgen um Kamas</h3>
+<p>Jeder Charakter hat 500 Millionen Kamas, die jede Stunde automatisch aufgefüllt werden. Geld ist nicht das, was du riskierst. Es zählen deine Stufen, deine Ausrüstung und deine Ressourcen.</p>
+<h3>Im Heldenmodus: Leere die Taschen deiner Helden</h3>
+<p>Im Heldenmodus geht die Beute des Teams nach jedem Kampf an den Anführer. Trägt ein Held noch Gegenstände, holt der Befehl <strong>.heros butin</strong> sie zum Anführer zurück. Gib ihn vor einem riskanten Ausflug ein: Deine Helden haben eigene Leben, und ein gelöschter Held verliert sein Inventar wie jeder andere Charakter.</p>
+<h2>Wähle deine Kämpfe</h2>
+<ul>
+<li>Bleib in Gebieten deiner Stufe. Eine stärkere Gruppe kann dich ein Leben kosten, und nichts gibt es dir zurück.</li>
+<li>Achte auf aggressive Monster: Sie greifen dich an, wenn du in ihrer Nähe vorbeigehst. In einem zu starken Gebiet pass auf, wohin du gehst.</li>
+<li>Heile dich, bevor du einen Kampf beginnst. Mit halben Lebenspunkten anzutreten heißt, mit einem Nachteil zu starten.</li>
+<li>Um einen Zauber oder eine Platzierung zu testen, fordere einen Freund heraus: Das kostet kein Leben.</li>
+</ul>
+<h2>Und wenn du mit Bot spielst?</h2>
+<p>Auf Draco sind Bots laut Regeln erlaubt. Die 3-Leben-Regel gilt trotzdem für jeden Charakter, ob von Hand oder per Bot gespielt.</p>
+<p>Der Draco-Bot schätzt jeden Kampf vor dem Angriff ein, anhand der echten Lebenspunkte, Resistenzen und Zauber der Monster. Er umgeht zu starke aggressive Monster und heilt sich vor jedem Kampf mit seinen Verbrauchsgegenständen. Du kannst ihn auch einstellen: vorsichtiger Kampfstil, Heilschwellen, Monster, die er meiden soll, Jagdgebiet. Außerdem kann er dir bei einer Niederlage eine Benachrichtigung schicken, damit du sofort weißt, dass ein Leben weg ist.</p>
+<p>Diese Einstellungen senken das Risiko, beseitigen es aber nicht. Wirf beim Einloggen einen Blick auf <strong>.vies</strong>. Alle Bot-Einstellungen findest du auf der Seite <a href="botting.html">Botting</a>.</p>
+<h2>Das Wichtigste</h2>
+<ul>
+<li>3 Leben pro Charakter, und sie kommen nicht zurück.</li>
+<li>Monster, Dungeons, Angriffe, Steuereintreiber, Prismen und Aufgeben kosten ein Leben. Herausforderungen nicht.</li>
+<li>Bei der 3. Niederlage verschwinden der Charakter und sein Inventar. Die Bank des Kontos bleibt.</li>
+<li><strong>.vies</strong> zählt deine Leben und die deiner Helden.</li>
+</ul>
+<p>Eine Frage? Die <a href="aide.html">Hilfeseite</a> und die <a href="reglement.html">Regeln</a> sind dafür da.</p>
+      <p class="guide-date">Veröffentlicht am 2026-11-24</p>
+    </article>
+    <article class="card guide-art" data-lang="it" lang="it" hidden>
+      <p class="guide-back"><a href="guides.html">← Tutte le guide</a></p>
+      <div class="eyebrow">Guide</div>
+      <h1>La regola delle 3 vite su Draco: come tenere i tuoi personaggi</h1>
+      <p class="lead">Su Draco ogni personaggio ha solo 3 vite, e ogni combattimento perso ne costa una. Ecco cosa conta, cosa non conta e come proteggere il tuo personaggio e il tuo equipaggiamento.</p>
+      <h2>La regola in breve</h2>
+<p>Su Draco perdere un combattimento non è solo un brutto momento. Dal 22 novembre 2026 ogni personaggio ha <strong>3 vite</strong>. Ogni combattimento perso ne costa una, e le vite non tornano. Alla 3ª sconfitta il personaggio viene eliminato insieme al suo inventario.</p>
+<p>Una sola cosa si salva: <strong>la banca dell'account</strong>. Quello che hai messo lì resta, anche se il personaggio scompare.</p>
+<p>Questa regola è scritta nel <a href="reglement.html">regolamento del server</a>, come tutte le altre.</p>
+<h2>I combattimenti che costano una vita</h2>
+<ul>
+<li><strong>I mostri</strong>: un gruppo troppo forte, un piazzamento sbagliato, ed è una vita in meno.</li>
+<li><strong>I dungeon</strong>: un combattimento perso in un dungeon conta come gli altri.</li>
+<li><strong>Le aggressioni</strong>: quando ti attaccano e perdi, anche la vita se ne va, anche se non hai scelto tu quel combattimento.</li>
+<li><strong>Gli esattori e i prismi</strong>: anche questi combattimenti contano.</li>
+<li><strong>L'abbandono</strong>: lasciare un combattimento in corso conta come una sconfitta. Abbandonare non ti salva la vita.</li>
+</ul>
+<p>Un solo tipo di combattimento non costa nulla: le <strong>sfide</strong>, i duelli che lanci contro un altro giocatore. Puoi allenarti contro un amico quanto vuoi.</p>
+<h2>Conta le tue vite con .vies</h2>
+<p>Nel gioco scrivi <strong>.vies</strong> nella chat. Il comando mostra le vite che restano al tuo personaggio, e anche quelle dei tuoi eroi se giochi in modalità eroe.</p>
+<p>Prendi l'abitudine di scriverlo prima di un dungeon o di una zona che non conosci. Con 3 vite davanti a te, non giochi come con una sola.</p>
+<h2>Proteggi ciò che conta</h2>
+<h3>Metti in banca gli oggetti preziosi</h3>
+<p>Alla 3ª sconfitta tutto l'inventario del personaggio scompare. La banca dell'account invece resta. Aprila da ovunque con <strong>.banque</strong> e mettici ciò che non vuoi perdere: risorse rare, Dofus, equipaggiamento di ricambio.</p>
+<p>Su Draco è ancora più importante, perché l'equipaggiamento non cade mai dai mostri: si fabbrica con i mestieri. Una panoplia persa significa ore di raccolta e di creazione da rifare.</p>
+<h3>Non preoccuparti dei kamas</h3>
+<p>Ogni personaggio ha 500 milioni di kamas, ricaricati automaticamente ogni ora. Il denaro non è ciò che rischi. Contano i tuoi livelli, il tuo equipaggiamento e le tue risorse.</p>
+<h3>In modalità eroe, svuota le borse dei tuoi eroi</h3>
+<p>In modalità eroe il bottino della squadra va al capo dopo ogni combattimento. Se un eroe porta ancora degli oggetti, il comando <strong>.heros butin</strong> li riporta al capo. Scrivilo prima di un'uscita rischiosa: i tuoi eroi hanno le loro vite, e un eroe eliminato perde il suo inventario come qualsiasi personaggio.</p>
+<h2>Scegli i tuoi combattimenti</h2>
+<ul>
+<li>Resta nelle zone del tuo livello. Un gruppo più forte di te può costarti una vita, e niente te la restituirà.</li>
+<li>Attenzione ai mostri aggressivi: ti attaccano quando passi vicino a loro. In una zona troppo forte, guarda dove metti i piedi.</li>
+<li>Curati prima di lanciare un combattimento. Entrare con metà dei punti vita significa partire svantaggiato.</li>
+<li>Per provare un incantesimo o un piazzamento, lancia una sfida a un amico: non costa nessuna vita.</li>
+</ul>
+<h2>E se giochi con un bot?</h2>
+<p>Su Draco i bot sono permessi dal regolamento. La regola delle 3 vite vale comunque per ogni personaggio, giocato a mano o con il bot.</p>
+<p>Il Bot Draco valuta ogni combattimento prima di attaccare, in base ai veri punti vita, resistenze e incantesimi dei mostri. Aggira i mostri aggressivi troppo forti e si cura con i suoi consumabili prima di ogni combattimento. Puoi anche configurarlo: stile di combattimento prudente, soglie di cura, mostri da evitare, zona di caccia. Infine può mandarti un avviso in caso di sconfitta, così sai subito che una vita se n'è andata.</p>
+<p>Queste impostazioni riducono il rischio senza cancellarlo. Quando ti connetti, dai un'occhiata a <strong>.vies</strong>. Tutte le impostazioni del bot sono nella pagina <a href="botting.html">Botting</a>.</p>
+<h2>Da ricordare</h2>
+<ul>
+<li>3 vite per personaggio, e non tornano.</li>
+<li>Mostri, dungeon, aggressioni, esattori, prismi e abbandono costano una vita. Le sfide no.</li>
+<li>Alla 3ª sconfitta il personaggio e il suo inventario scompaiono. La banca dell'account resta.</li>
+<li><strong>.vies</strong> conta le tue vite e quelle dei tuoi eroi.</li>
+</ul>
+<p>Una domanda? La <a href="aide.html">pagina di aiuto</a> e il <a href="reglement.html">regolamento</a> sono lì apposta.</p>
+      <p class="guide-date">Pubblicato il 2026-11-24</p>
+    </article>
+    <article class="card guide-art" data-lang="pt" lang="pt" hidden>
+      <p class="guide-back"><a href="guides.html">← Todos os guias</a></p>
+      <div class="eyebrow">Guias</div>
+      <h1>A regra das 3 vidas em Draco: como manter as tuas personagens</h1>
+      <p class="lead">Em Draco, cada personagem só tem 3 vidas, e cada combate perdido custa uma. Eis o que conta, o que não conta e como proteger a tua personagem e o teu equipamento.</p>
+      <h2>A regra em resumo</h2>
+<p>Em Draco, perder um combate não é só um mau momento. Desde 22 de novembro de 2026, cada personagem tem <strong>3 vidas</strong>. Cada combate perdido custa uma, e as vidas não voltam. À 3.ª derrota, a personagem é apagada com o seu inventário.</p>
+<p>Só uma coisa escapa: <strong>o banco da conta</strong>. O que lá guardaste fica, mesmo que a personagem desapareça.</p>
+<p>Esta regra está escrita no <a href="reglement.html">regulamento do servidor</a>, como as outras.</p>
+<h2>Os combates que custam uma vida</h2>
+<ul>
+<li><strong>Os monstros</strong>: um grupo demasiado forte, um mau posicionamento, e é uma vida a menos.</li>
+<li><strong>As masmorras</strong>: um combate perdido numa masmorra conta como qualquer outro.</li>
+<li><strong>As agressões</strong>: quando te atacam e perdes, a vida também vai, mesmo que não tenhas escolhido esse combate.</li>
+<li><strong>Os cobradores e os prismas</strong>: esses combates também contam.</li>
+<li><strong>Desistir</strong>: sair de um combate em curso conta como uma derrota. Desistir não te salva a vida.</li>
+</ul>
+<p>Só um tipo de combate não custa nada: os <strong>desafios</strong>, esses duelos que lanças contra outro jogador. Podes treinar contra um amigo quanto quiseres.</p>
+<h2>Conta as tuas vidas com .vies</h2>
+<p>No jogo, escreve <strong>.vies</strong> no chat. O comando mostra as vidas que restam à tua personagem, e também as dos teus heróis se jogares em modo herói.</p>
+<p>Habitua-te a escrevê-lo antes de uma masmorra ou de uma zona que não conheces. Com 3 vidas pela frente, não jogas da mesma maneira que com uma só.</p>
+<h2>Protege o que importa</h2>
+<h3>Guarda os objetos valiosos no banco</h3>
+<p>À 3.ª derrota, todo o inventário da personagem desaparece. O banco da conta, esse, fica. Abre-o de qualquer lado com <strong>.banque</strong> e guarda lá o que não queres perder: recursos raros, Dofus, equipamento de reserva.</p>
+<p>Em Draco isto ainda importa mais, porque o equipamento nunca cai dos monstros: fabrica-se com as profissões. Um conjunto perdido são horas de recolha e de fabrico para refazer.</p>
+<h3>Não te preocupes com os kamas</h3>
+<p>Cada personagem tem 500 milhões de kamas, repostos automaticamente a cada hora. O dinheiro não é o que arriscas. O que conta são os teus níveis, o teu equipamento e os teus recursos.</p>
+<h3>Em modo herói, esvazia os sacos dos teus heróis</h3>
+<p>Em modo herói, o espólio da equipa vai para o líder depois de cada combate. Se um herói ainda carrega objetos, o comando <strong>.heros butin</strong> devolve-os ao líder. Escreve-o antes de uma saída arriscada: os teus heróis têm as suas próprias vidas, e um herói apagado perde o inventário como qualquer personagem.</p>
+<h2>Escolhe os teus combates</h2>
+<ul>
+<li>Fica nas zonas do teu nível. Um grupo mais forte do que tu pode custar-te uma vida, e nada ta devolverá.</li>
+<li>Cuidado com os monstros agressivos: atacam-te quando passas perto deles. Numa zona demasiado forte, vê bem onde pões os pés.</li>
+<li>Cura-te antes de lançar um combate. Entrar com metade dos pontos de vida é começar em desvantagem.</li>
+<li>Para testar um feitiço ou um posicionamento, lança um desafio a um amigo: não custa nenhuma vida.</li>
+</ul>
+<h2>E se jogares com bot?</h2>
+<p>Em Draco, os bots são permitidos pelo regulamento. Mesmo assim, a regra das 3 vidas vale para cada personagem, jogada à mão ou com bot.</p>
+<p>O Bot Draco avalia cada combate antes de atacar, com base nos verdadeiros pontos de vida, resistências e feitiços dos monstros. Contorna os monstros agressivos demasiado fortes e cura-se com os seus consumíveis antes de cada combate. Também o podes configurar: estilo de combate prudente, limiares de cura, monstros a evitar, zona de caça. Por fim, pode enviar-te um alerta em caso de derrota, para saberes logo que uma vida se foi.</p>
+<p>Estas definições reduzem o risco sem o apagar. Quando entrares no jogo, dá uma olhadela ao <strong>.vies</strong>. Todas as definições do bot estão na página <a href="botting.html">Botting</a>.</p>
+<h2>A reter</h2>
+<ul>
+<li>3 vidas por personagem, e não voltam.</li>
+<li>Monstros, masmorras, agressões, cobradores, prismas e desistência custam uma vida. Os desafios, não.</li>
+<li>À 3.ª derrota, a personagem e o seu inventário desaparecem. O banco da conta fica.</li>
+<li><strong>.vies</strong> conta as tuas vidas e as dos teus heróis.</li>
+</ul>
+<p>Uma pergunta? A <a href="aide.html">página de ajuda</a> e o <a href="reglement.html">regulamento</a> estão lá para isso.</p>
+      <p class="guide-date">Publicado a 2026-11-24</p>
+    </article>
+  </div>
+</main>
+<script src="assets/i18n.js?v=d90f11ecab"></script>
+<script src="assets/i18n-x.js?v=945c3fb3a0"></script>
+<script src="assets/i18n-x2.js?v=b316c914f0"></script>
+<script src="assets/i18n-bot.js?v=022bd6ca34"></script>
+<script src="assets/site.js?v=f3fd5a6216"></script>
+<script src="assets/guides.js?v=fbafed6d2a"></script>
+<script>header('guides');</script>
+</body>
+</html>

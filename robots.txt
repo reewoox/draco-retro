@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
-Sitemap: https://reewoox.github.io/draco-retro/sitemap.xml
+Disallow: /admin
+Sitemap: https://draco-retro.com/sitemap.xml

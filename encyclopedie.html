@@ -6,21 +6,20 @@
 <title data-i18n-title="wiki.title">Encyclopédie — Draco Retro</title>
 <meta name="description" content="Encyclopédie Draco Retro : objets, effets, recettes, panoplies, monstres et leurs drops.">
 <meta name="theme-color" content="#0c0907">
-<link rel="canonical" href="https://reewoox.github.io/draco-retro/encyclopedie.html">
+<link rel="canonical" href="https://draco-retro.com/encyclopedie.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Draco Retro">
 <meta property="og:title" content="Encyclopédie — Draco Retro">
 <meta property="og:description" content="Encyclopédie Draco Retro : objets, effets, recettes, panoplies, monstres et leurs drops.">
-<meta property="og:url" content="https://reewoox.github.io/draco-retro/encyclopedie.html">
-<meta property="og:image" content="https://reewoox.github.io/draco-retro/assets/og.jpg">
+<meta property="og:url" content="https://draco-retro.com/encyclopedie.html">
+<meta property="og:image" content="https://draco-retro.com/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..500,0..1,0&display=block">
-<link rel="stylesheet" href="assets/site.css?v=92e0d93d54">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/site.css?v=521653ea84">
 </head>
 <body>
 <main class="form-page">
@@ -39,9 +38,10 @@
   </div>
 </main>
 <script src="assets/i18n.js?v=d90f11ecab"></script>
-<script src="assets/i18n-x.js?v=fb3c393f10"></script>
-<script src="assets/i18n-x2.js?v=fe413aaf1e"></script>
-<script src="assets/site.js?v=43d1dcde55"></script>
+<script src="assets/i18n-x.js?v=945c3fb3a0"></script>
+<script src="assets/i18n-x2.js?v=b316c914f0"></script>
+<script src="assets/i18n-bot.js?v=022bd6ca34"></script>
+<script src="assets/site.js?v=f3fd5a6216"></script>
 <script>
 header('encyclopedie');
 const form = $('#filters');
@@ -92,7 +92,7 @@ function renderDetail() {
     box.innerHTML = `<div class="stack">
       <div class="row" style="align-items:flex-start;gap:16px;flex-wrap:nowrap"><span class="icon-frame">${itemIcon(d.id, 72)}</span><div style="min-width:0"><div class="eyebrow">${esc(d.typeName)}</div><h2 style="margin:6px 0 4px">${esc(d.name)}</h2><div class="row"><span class="pill">${esc(t('shop.level', {n: d.level}))}</span>${d.shopPrice ? `<span class="pill">💎 ${fmt(d.shopPrice)}</span>` : ''}<span class="muted small">${esc(t('wiki.pods', {n: fmt(d.pods)}))}${d.npcPrice ? ' · ' + esc(t('wiki.npc', {n: fmt(d.npcPrice)})) : ''}</span></div></div></div>
       ${d.description ? `<p class="muted" style="margin:0">${esc(d.description)}</p>` : ''}
-      ${d.effects.length ? `<div><h4>${esc(t('wiki.effects'))}</h4><ul class="effects">${d.effects.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul><p class="muted small" style="margin:6px 0 0">${esc(t('wiki.perfect'))}</p></div>` : ''}
+      ${d.effects.length ? `<div><h4>${esc(t('wiki.effects'))}</h4><ul class="effects">${d.effects.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
       ${d.conditions ? `<div><h4>${esc(t('wiki.conditions'))}</h4><code class="small">${esc(d.conditions)}</code></div>` : ''}
       ${d.set ? `<div><h4>${esc(t('wiki.set', {name: d.set.name}))}</h4><div class="row">${d.set.items.map(i => `<button class="link with-icon" data-open="item-${i.id}">${itemIcon(i.id, 30)}${esc(i.name)}</button>`).join('')}</div></div>` : ''}
       ${d.craft.length ? `<div><h4>${esc(t('wiki.craft'))}</h4><ul class="effects">${d.craft.map(c => `<li class="with-icon">${itemIcon(c.id, 30)}<span>${c.quantity} × <button class="link" data-open="item-${c.id}">${esc(c.name)}</button></span></li>`).join('')}</ul></div>` : ''}

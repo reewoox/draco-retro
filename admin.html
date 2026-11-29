@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Back-office Draco</title>
+  <link rel="icon" href="/assets/favicon.ico">
+  <link rel="stylesheet" href="/assets/fonts/fonts.css">
+  <link rel="stylesheet" href="/assets/admin.css?v=28a2ef6cad">
+</head>
+<body>
+  <section class="login" id="login" hidden>
+    <form id="login-form" autocomplete="on">
+      <h1>Back-office Draco</h1>
+      <p class="muted small">Réservé aux administrateurs du serveur : ton compte Draco et le code de ton application d'authentification.</p>
+      <label class="field">Adresse e-mail du compte Draco<input type="email" name="email" autocomplete="username" required></label>
+      <label class="field">Mot de passe<input type="password" name="password" autocomplete="current-password" required></label>
+      <label class="field">Code à 6 chiffres de l'application<input class="code" type="text" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required></label>
+      <div class="alert" id="login-error" hidden></div>
+      <button class="btn primary" type="submit"><span class="ms">login</span>Se connecter</button>
+    </form>
+  </section>
+
+  <div id="shell" hidden>
+    <header class="top">
+      <div class="brand"><span class="ms">shield</span>DRACO <small>back-office</small></div>
+      <nav class="tabs" id="tabs" aria-label="Sections">
+        <button type="button" data-view="stats" class="on"><span class="ms">monitoring</span>Statistiques</button>
+        <button type="button" data-view="alerts"><span class="ms">notifications</span>Alertes <span class="badge" id="alerts-badge" hidden></span></button>
+        <button type="button" data-view="moderation"><span class="ms">gavel</span>Modération</button>
+        <button type="button" data-view="jobs"><span class="ms">handyman</span>Métiers</button>
+        <button type="button" data-view="lives"><span class="ms">favorite</span>Vies</button>
+        <button type="button" data-view="journal"><span class="ms">receipt_long</span>Journal</button>
+      </nav>
+      <div class="who">
+        <span id="who"></span>
+        <button class="icon-btn" type="button" id="theme-btn" title="Thème clair ou sombre" aria-label="Thème clair ou sombre"><span class="ms">contrast</span></button>
+        <button class="btn small" type="button" id="logout-btn"><span class="ms">logout</span>Déconnexion</button>
+      </div>
+    </header>
+    <main id="view" aria-live="polite"></main>
+  </div>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <script src="/assets/admin.js?v=a810aad3e8"></script>
+</body>
+</html>

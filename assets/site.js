@@ -1,3 +1,5 @@
+// Onglet Guides (ajouté par Tanguy le pizzaiolo) : son libellé dans les 6 langues.
+try { for (const [l, v] of Object.entries({"fr": "Guides", "en": "Guides", "es": "Guías", "de": "Anleitungen", "it": "Guide", "pt": "Guias"})) if (I18N[l] && !I18N[l]['nav.guides']) I18N[l]['nav.guides'] = v; } catch {}
 // Shared site behaviour: header, embers, live server status.
 'use strict';
 const $ = (s, root = document) => root.querySelector(s);
@@ -26,11 +28,11 @@ document.documentElement.dataset.theme = getTheme();
 
 // Launcher-style app bar: icon tabs with labels (labels hide on narrower screens, burger menu on phones).
 const NAV = [
-  ['index', './', 'home', 'nav.home'], ['telechargement', 'telechargement.html', 'download', 'nav.download'],
+  ['index', './', 'home', 'nav.home'], ['botting', 'botting.html', 'smart_toy', 'nav.bot'], ['lobby', 'lobby.html', 'hub', 'nav.lobby'], ['telechargement', 'telechargement.html', 'download', 'nav.download'],
   ['classement', 'classement.html', 'leaderboard', 'nav.ladder'], ['encyclopedie', 'encyclopedie.html', 'menu_book', 'nav.wiki'],
   ['boutique', 'boutique.html', 'shopping_cart', 'nav.shop'], ['bourse', 'boutique.html#kamas', 'currency_exchange', 'nav.exchange'],
   ['vote', 'compte.html#recompenses', 'how_to_vote', 'nav.vote'], ['evenements', 'evenements.html', 'celebration', 'nav.events'],
-  ['actualites', 'actualites.html', 'newspaper', 'nav.news'], ['aide', 'aide.html', 'help', 'nav.faq'],
+  ['actualites', 'actualites.html', 'newspaper', 'nav.news'], ['guides', 'guides.html', 'school', 'nav.guides'], ['aide', 'aide.html', 'help', 'nav.faq'],
 ];
 function header(active) {
   document.body.insertAdjacentHTML('afterbegin', `<div class="bg"></div><canvas class="embers"></canvas>
@@ -38,7 +40,7 @@ function header(active) {
     <a class="brand" href="./" aria-label="Draco Retro"><img src="assets/logo-icon.png" alt=""><span>DRACO</span></a>
     <button class="burger" aria-label="Menu"><span class="ms">menu</span></button>
     <nav class="nav">
-      <div class="tabs-nav">${NAV.map(([key, href, icon, label]) => `<a href="${href}" class="tab-link ${key === active ? 'active' : ''}" data-tip="${label}"><span class="ms">${icon}</span><span class="tab-label" data-i18n="${label}"></span></a>`).join('')}</div>
+      <div class="tabs-nav">${NAV.map(([key, href, icon, label]) => `<a href="${href}" class="tab-link ${key === active ? 'active' : ''}${key === 'botting' ? ' hot' : ''}" data-tip="${label}"><span class="ms">${icon}</span><span class="tab-label" data-i18n="${label}"></span></a>`).join('')}</div>
       <div class="bar-right">
         <button class="icon-btn theme-btn" type="button" data-tip="nav.theme"><span class="ms">${getTheme() === 'light' ? 'dark_mode' : 'light_mode'}</span></button>
         <label class="langpick"><span class="ms">language</span><select aria-label="Langue">${Object.entries(LANGS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></label>
@@ -62,7 +64,7 @@ function header(active) {
   document.body.insertAdjacentHTML('beforeend', `<footer><div class="wrap">
     <div><a class="brand" href="./"><img src="assets/logo-icon.png" alt="">DRACO RETRO</a></div>
     <div class="fine" data-i18n="foot.fine"></div>
-    <div class="foot-links">${getToken() ? '' : '<a href="inscription.html" data-i18n="nav.register"></a> · '}<a href="telechargement.html" data-i18n="nav.download"></a> · <a href="classement.html" data-i18n="nav.ladder"></a> · <a href="encyclopedie.html" data-i18n="nav.wiki"></a> · <a href="evenements.html" data-i18n="nav.events"></a> · <a href="compte.html#recompenses" data-i18n="nav.vote"></a> · <a href="reglement.html" data-i18n="nav.rules"></a> · <a href="aide.html" data-i18n="nav.faq"></a><span id="footDiscord" hidden> · <a target="_blank" rel="noopener" data-i18n="foot.discord"></a></span></div>
+    <div class="foot-links">${getToken() ? '' : '<a href="inscription.html" data-i18n="nav.register"></a> · '}<a href="botting.html" data-i18n="nav.bot"></a> · <a href="lobby.html" data-i18n="nav.lobby"></a> · <a href="telechargement.html" data-i18n="nav.download"></a> · <a href="classement.html" data-i18n="nav.ladder"></a> · <a href="encyclopedie.html" data-i18n="nav.wiki"></a> · <a href="evenements.html" data-i18n="nav.events"></a> · <a href="compte.html#recompenses" data-i18n="nav.vote"></a> · <a href="reglement.html" data-i18n="nav.rules"></a> · <a href="guides.html" data-i18n="nav.guides"></a> · <a href="aide.html" data-i18n="nav.faq"></a><span id="footDiscord" hidden> · <a target="_blank" rel="noopener" data-i18n="foot.discord"></a></span></div>
   </div></footer>`);
   applyI18n($('footer'));
   embers();
@@ -154,3 +156,26 @@ function monsterImg(id, size = 40, cls = '') {
   return g ? `<img class="gi ${cls}" src="img/monsters/${g}.webp" alt="" style="max-width:${size}px;max-height:${size}px" loading="lazy">` : `<span class="gi gi-none ${cls}" style="width:${size}px;height:${size}px"><span class="ms">pets</span></span>`;
 }
 const classArt = (id, sex) => `img/classes/${Number(id) || 1}_${Number(sex) ? 1 : 0}.webp`;
+
+// Preview of the Draco Bot app (home page, botting.html): fictional Iop and numbers, texts in i18n-bot.js.
+function botMock(el) {
+  if (!el) return;
+  const draw = () => {
+    el.innerHTML = `<div class="mock-bar"><i></i><i></i><i></i><span>${esc(t('home.botLink'))}</span></div>
+    <div class="mock-body">
+      <div class="mock-head"><img src="${classImg(8, 0)}" alt=""><div><b>Dracobot</b><small>${esc(className(8))} · ${esc(t('shop.level', {n: 47}))}</small></div><span class="mock-state"><span class="dot on"></span>${esc(t('mock.status'))}</span></div>
+      <div class="mock-bars"><label>${esc(t('mock.life'))}<span class="progress life"><i style="width:84%"></i></span></label><label>${esc(t('mock.xp'))}<span class="progress"><i style="width:62%"></i></span></label></div>
+      <div class="mock-tabs">${['live', 'map', 'fight', 'bag', 'stats'].map((k, i) => `<span class="${i ? '' : 'on'}">${esc(t('mock.t.' + k))}</span>`).join('')}</div>
+      <div class="mock-think"><div class="mock-k"><span class="ms">psychology</span>${esc(t('mock.think'))}</div><div class="mock-mons">${[147, 148, 101].map(id => monsterImg(id, 46)).join('')}</div><p>${esc(t('mock.thinkP', {n: 3, a: 15, b: 39, t: 2, hp: fmt(280)}))}</p></div>
+      <ul class="mock-feed">
+        <li><span class="ms">swords</span>${esc(t('mock.e1', {xp: fmt(9840), k: fmt(612)}))}</li>
+        <li><span class="ms">sell</span>${esc(t('mock.e2', {n: 12}))}</li>
+        <li><span class="ms">keyboard_double_arrow_up</span>${esc(t('mock.e3', {n: 47}))}</li>
+        <li><span class="ms">route</span>${esc(t('mock.e4', {n: 12}))}</li>
+      </ul>
+      <div class="mock-kpis"><div><b>${fmt(182000)}</b><span>${esc(t('mock.k1'))}</span></div><div><b>${fmt(12400)}</b><span>${esc(t('mock.k2'))}</span></div><div><b>23 / 24</b><span>${esc(t('mock.k3'))}</span></div></div>
+    </div>`;
+  };
+  draw(); gameImages().then(draw);
+  document.addEventListener('langchange', draw);
+}

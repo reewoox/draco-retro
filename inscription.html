@@ -6,21 +6,20 @@
 <title data-i18n-title="reg.title">Créer un compte — Draco Retro</title>
 <meta name="description" content="Crée gratuitement ton compte Draco (e-mail) et ton premier compte de jeu pour rejoindre le serveur Draco Retro.">
 <meta name="theme-color" content="#0c0907">
-<link rel="canonical" href="https://reewoox.github.io/draco-retro/inscription.html">
+<link rel="canonical" href="https://draco-retro.com/inscription.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Draco Retro">
 <meta property="og:title" content="Créer un compte — Draco Retro">
 <meta property="og:description" content="Crée gratuitement ton compte Draco (e-mail) et ton premier compte de jeu pour rejoindre le serveur Draco Retro.">
-<meta property="og:url" content="https://reewoox.github.io/draco-retro/inscription.html">
-<meta property="og:image" content="https://reewoox.github.io/draco-retro/assets/og.jpg">
+<meta property="og:url" content="https://draco-retro.com/inscription.html">
+<meta property="og:image" content="https://draco-retro.com/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..500,0..1,0&display=block">
-<link rel="stylesheet" href="assets/site.css?v=92e0d93d54">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/site.css?v=521653ea84">
 </head>
 <body>
 <main class="form-page">
@@ -43,7 +42,7 @@
           <h3 style="margin:0;color:var(--gold2)" data-i18n="reg.master"></h3>
           <label><span data-i18n="f.email"></span><input type="email" name="email" maxlength="190" autocomplete="email" data-i18n-ph="f.emailPh" required><span class="field-err" data-for="email"></span></label>
           <div class="row2">
-            <label><span data-i18n="f.pw"></span><input type="password" name="password" maxlength="30" autocomplete="new-password" data-i18n-ph="f.pwPh" required><span class="field-err" data-for="password"></span></label>
+            <label><span data-i18n="f.pw"></span><input type="password" name="password" maxlength="30" autocomplete="new-password" minlength="8" data-i18n-ph="f.pwPh8" required><span class="field-err" data-for="password"></span></label>
             <label><span data-i18n="f.confirm"></span><input type="password" name="password_confirmation" maxlength="30" autocomplete="new-password" required><span class="field-err" data-for="password_confirmation"></span></label>
           </div>
           <p style="margin:0;color:var(--muted);font-size:13px" data-i18n="reg.pwBoth"></p>
@@ -69,9 +68,11 @@
   </div>
 </main>
 <script src="assets/i18n.js?v=d90f11ecab"></script>
-<script src="assets/i18n-x.js?v=fb3c393f10"></script>
-<script src="assets/i18n-x2.js?v=fe413aaf1e"></script>
-<script src="assets/site.js?v=43d1dcde55"></script>
+<script src="assets/i18n-x.js?v=945c3fb3a0"></script>
+<script src="assets/i18n-x2.js?v=b316c914f0"></script>
+<script src="assets/i18n-bot.js?v=022bd6ca34"></script>
+<script src="assets/i18n-mail.js?v=54ceb60362"></script>
+<script src="assets/site.js?v=f3fd5a6216"></script>
 <script>
 header('inscription');
 const form = $('#form');
@@ -79,7 +80,9 @@ let created = null;
 function renderSuccess() {
   if (!created) return;
   $('#okTitle').textContent = t('reg.welcome', {name: created.pseudo});
-  $('#okText').innerHTML = t('reg.okMaster', {login: esc(created.login), email: esc(created.email)});
+  $('#okText').innerHTML = t('reg.okMaster', {login: esc(created.login), email: esc(created.email)})
+    // the confirmation e-mail of the address (plan phase 2): 'sent', 'failed', or 'off' (no e-mail on this server)
+    + (created.mail === 'sent' ? '<br><br>' + esc(t('mail.regSent', {email: created.email})) : created.mail === 'failed' ? '<br><br>' + esc(t('mail.regFailed')) : '');
 }
 document.addEventListener('langchange', renderSuccess);
 form.addEventListener('submit', async e => {
@@ -97,7 +100,7 @@ form.addEventListener('submit', async e => {
     const master = await api('/api/master/register', {method: 'POST', body: JSON.stringify({email: data.email, password: data.password})});
     try { localStorage.setItem('draco.master', master.token); } catch {}
     const game = await api('/api/master/accounts/create', {method: 'POST', body: JSON.stringify({token: master.token, login: data.login, pseudo: data.pseudo, password: data.password})});
-    created = {login: game.name, pseudo: game.pseudo, email: master.master.email};
+    created = {login: game.name, pseudo: game.pseudo, email: master.master.email, mail: master.mail};
     renderSuccess();
     $('#formBody').hidden = true; $('#success').hidden = false; scrollTo({top: 0});
   } catch (error) { show(error.errors || {}, error.message); }

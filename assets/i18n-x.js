@@ -18,7 +18,7 @@ add('fr', {
   'step1.h': 'Crée ton compte Draco', 'step1.p': 'Ton e-mail, un mot de passe et ton premier compte de jeu. C’est gratuit et immédiat.',
   'step3.h': 'Joue !', 'step3.p': 'Connecte-toi au launcher avec ton <strong>e-mail</strong> : tous tes comptes de jeu y sont. Clique sur <strong>JOUER</strong>.',
   'space.eyebrow': 'Ton espace Draco', 'space.h2': 'Bien plus que le jeu', 'space.p': 'Avec ton compte Draco, profite aussi du site et du launcher.',
-  'space.vote.h': 'Vote & loterie', 'space.vote.p': 'Vote pour le serveur, débloque des paliers et tourne la roue chaque jour.',
+  'space.vote.h': 'Vote & loterie', 'space.vote.p': 'Tourne la roue chaque jour. Bientôt : vote pour le serveur et débloque des paliers.',
   'space.bak.h': 'Bourse aux kamas', 'space.bak.p': 'Échange kamas et ogrines avec les autres joueurs, depuis ta banque web.',
   'space.wiki.h': 'Encyclopédie', 'space.wiki.p': 'Objets, effets, recettes, panoplies, monstres et leurs drops.',
   'space.events.h': 'Événements', 'space.events.p': 'Calendrier, speedrush, paris en ogrines et bonus XP/drop.',
@@ -37,7 +37,7 @@ add('fr', {
   'wiki.tierMonster': 'Drop par palier : ce monstre peut aussi lâcher chacun des {n} objets de niveau {from} à {to} ({chance} par objet).', 'wiki.seeTier': 'Voir ces objets',
   // events
   'ev.title': 'Événements — Draco Retro', 'ev.h1': 'Événements', 'ev.p': 'Bonus du moment, calendrier, speedrush et paris.',
-  'ev.now': 'En ce moment', 'ev.until': 'Jusqu’au {date} (encore {left})', 'ev.noneNow': 'Pas d’événement en cours', 'ev.noneNowP': 'Les bonus XP et drop sont annoncés ici, dans le launcher et sur Discord.',
+  'ev.now': 'En ce moment', 'ev.until': 'Jusqu’au {date} (encore {left})', 'ev.noneNow': 'Pas d’événement en cours', 'ev.noneNowP': 'Les bonus d’XP et de drop sont annoncés ici et dans le launcher.',
   'ev.days': '{n} j', 'ev.hours': '{n} h', 'ev.minutes': '{n} min',
   'ev.calendar': 'Calendrier', 'ev.noCalendar': 'Aucun événement prévu pour l’instant.',
   'ev.speedrush': 'Speedrush', 'ev.running': 'En cours', 'ev.finished': 'Terminé', 'ev.srDates': 'Depuis le {from}', 'ev.xpGained': '+{n} XP', 'ev.srEmpty': 'Personne n’a encore gagné d’XP.', 'ev.noSpeedrush': 'Pas de speedrush en ce moment.',
@@ -78,7 +78,7 @@ add('fr', {
   'inv.h': 'Inventaire web', 'inv.p': 'Achats du site et du launcher, récompenses de vote, loterie et codes.', 'inv.empty': 'Ton inventaire web est vide.',
   'inv.held': 'À envoyer', 'inv.sentTo': 'Envoyé à {name}', 'inv.sendTo': 'Envoyer la sélection à', 'inv.send': 'Envoyer', 'inv.delivery': 'Livraison tout de suite si le personnage est en jeu, sinon à sa prochaine connexion.',
   'inv.sent': '{n} objet(s) envoyé(s) à {name}.', 'inv.src.shop': 'boutique', 'inv.src.vote': 'vote', 'inv.src.lottery': 'loterie', 'inv.src.code': 'code cadeau', 'inv.src.other': 'récompense',
-  'code.h': 'Code cadeau', 'code.p': 'Tu as reçu un code (Discord, événement) ? Entre-le ici.', 'code.redeem': 'Utiliser le code', 'code.ok': 'Code accepté : {reward} !',
+  'code.h': 'Code cadeau', 'code.p': 'Tu as reçu un code (événement, concours) ? Entre-le ici.', 'code.redeem': 'Utiliser le code', 'code.ok': 'Code accepté : {reward} !',
   'rew.account': 'Récompenses versées sur le compte',
   'vote.h': 'Voter pour Draco', 'vote.p': 'Chaque vote rapporte {reward}. Tu peux revoter sur chaque site toutes les {h} h.', 'vote.go': 'Voter', 'vote.wait': 'Dans {n} min',
   'vote.noSites': 'Les sites de vote arrivent bientôt.', 'vote.tiers': 'Paliers', 'vote.count': '{n} votes', 'vote.tierN': '{n} votes', 'vote.claim': 'Récupérer', 'vote.claimed': 'Récupéré',
@@ -94,7 +94,7 @@ add('fr', {
   'faq.q10': 'Qu’est-ce que le compte Draco ?', 'faq.a10': 'C’est ton compte principal, lié à ton e-mail. Il regroupe jusqu’à 16 comptes de jeu, te connecte au launcher et au site, et garde tes ogrines, ton inventaire web et tes votes.',
   'faq.q11': 'Comment récupérer mes achats et récompenses ?', 'faq.a11': 'Ils arrivent dans ton inventaire web (Mon compte › Inventaire & banque). Choisis le personnage : il les reçoit tout de suite s’il est en jeu, sinon à sa prochaine connexion.',
   'faq.q12': 'Comment fonctionne la banque web ?', 'faq.a12': 'En jeu, .bourse deposer [kamas] y place les kamas de ton personnage, .bourse retirer les récupère. Elle sert à la bourse aux kamas du site et du launcher, et tu peux l’envoyer à n’importe lequel de tes personnages.',
-  'faq.q13': 'Comment gagner des ogrines ?', 'faq.a13': 'Vote pour le serveur (récompense à chaque vote + paliers), tourne la roue chaque jour, participe aux événements et concours, ou achète-en contre des kamas à la bourse.',
+  'faq.q13': 'Comment gagner des ogrines ?', 'faq.a13': 'Tourne la roue chaque jour, participe aux événements et concours, ou achète-en contre des kamas à la bourse. Bientôt : le vote pour le serveur (récompense à chaque vote + paliers).',
   'faq.q14': 'Comment fonctionnent les succès ?', 'faq.a14': 'Ouvre la fenêtre des succès en jeu : 484 succès (niveaux, zones, monstres, quêtes). Chacun rapporte une grosse récompense en kamas, même pour tes héros.',
   'dl.s3': 'Connecte-toi avec l’<strong>e-mail</strong> de ton compte Draco (ou crée-le directement), puis <strong>JOUER</strong>.',
   'dl.c2.h': '👥 Multi-comptes', 'dl.c2.p': 'Tous tes comptes de jeu dans un seul compte Draco : un client par compte, ou un seul en mode héros.',
@@ -113,7 +113,7 @@ add('en', {
   'step1.h': 'Create your Draco account', 'step1.p': 'Your e-mail, a password and your first game account. Free and instant.',
   'step3.h': 'Play!', 'step3.p': 'Sign in to the launcher with your <strong>e-mail</strong>: all your game accounts are there. Click <strong>PLAY</strong>.',
   'space.eyebrow': 'Your Draco space', 'space.h2': 'Much more than the game', 'space.p': 'With your Draco account, enjoy the website and the launcher too.',
-  'space.vote.h': 'Vote & lottery', 'space.vote.p': 'Vote for the server, unlock tiers and spin the wheel every day.',
+  'space.vote.h': 'Vote & lottery', 'space.vote.p': 'Spin the wheel every day. Coming soon: vote for the server and unlock tiers.',
   'space.bak.h': 'Kamas exchange', 'space.bak.p': 'Trade kamas and ogrines with other players from your web bank.',
   'space.wiki.h': 'Encyclopedia', 'space.wiki.p': 'Items, effects, recipes, sets, monsters and their drops.',
   'space.events.h': 'Events', 'space.events.p': 'Calendar, speedrush, ogrine bets and XP/drop bonuses.',
@@ -129,7 +129,7 @@ add('en', {
   'wiki.tierItem': 'Tier drop: any monster of level {from} to {to} can also drop this item ({chance} per item).',
   'wiki.tierMonster': 'Tier drop: this monster can also drop each of the {n} items of level {from} to {to} ({chance} per item).', 'wiki.seeTier': 'See these items',
   'ev.title': 'Events — Draco Retro', 'ev.h1': 'Events', 'ev.p': 'Current bonuses, calendar, speedrush and bets.',
-  'ev.now': 'Right now', 'ev.until': 'Until {date} ({left} left)', 'ev.noneNow': 'No event running', 'ev.noneNowP': 'XP and drop bonuses are announced here, in the launcher and on Discord.',
+  'ev.now': 'Right now', 'ev.until': 'Until {date} ({left} left)', 'ev.noneNow': 'No event running', 'ev.noneNowP': 'XP and drop bonuses are announced here and in the launcher.',
   'ev.days': '{n} d', 'ev.hours': '{n} h', 'ev.minutes': '{n} min',
   'ev.calendar': 'Calendar', 'ev.noCalendar': 'No event planned yet.',
   'ev.speedrush': 'Speedrush', 'ev.running': 'Running', 'ev.finished': 'Finished', 'ev.srDates': 'Since {from}', 'ev.xpGained': '+{n} XP', 'ev.srEmpty': 'Nobody has gained XP yet.', 'ev.noSpeedrush': 'No speedrush right now.',
@@ -168,7 +168,7 @@ add('en', {
   'inv.h': 'Web inventory', 'inv.p': 'Website and launcher purchases, vote, lottery and code rewards.', 'inv.empty': 'Your web inventory is empty.',
   'inv.held': 'To send', 'inv.sentTo': 'Sent to {name}', 'inv.sendTo': 'Send the selection to', 'inv.send': 'Send', 'inv.delivery': 'Delivered at once if the character is in game, otherwise at its next login.',
   'inv.sent': '{n} item(s) sent to {name}.', 'inv.src.shop': 'shop', 'inv.src.vote': 'vote', 'inv.src.lottery': 'lottery', 'inv.src.code': 'gift code', 'inv.src.other': 'reward',
-  'code.h': 'Gift code', 'code.p': 'Got a code (Discord, event)? Enter it here.', 'code.redeem': 'Use the code', 'code.ok': 'Code accepted: {reward}!',
+  'code.h': 'Gift code', 'code.p': 'Got a code (event, contest)? Enter it here.', 'code.redeem': 'Use the code', 'code.ok': 'Code accepted: {reward}!',
   'rew.account': 'Rewards go to the account',
   'vote.h': 'Vote for Draco', 'vote.p': 'Each vote gives {reward}. You can vote again on each site every {h} h.', 'vote.go': 'Vote', 'vote.wait': 'In {n} min',
   'vote.noSites': 'Voting sites are coming soon.', 'vote.tiers': 'Tiers', 'vote.count': '{n} votes', 'vote.tierN': '{n} votes', 'vote.claim': 'Claim', 'vote.claimed': 'Claimed',
@@ -183,7 +183,7 @@ add('en', {
   'faq.q10': 'What is the Draco account?', 'faq.a10': 'Your main account, tied to your e-mail. It groups up to 16 game accounts, signs you in to the launcher and the website, and keeps your ogrines, web inventory and votes.',
   'faq.q11': 'How do I get my purchases and rewards?', 'faq.a11': 'They go to your web inventory (My account › Inventory & bank). Pick the character: it gets them at once if it is in game, otherwise at its next login.',
   'faq.q12': 'How does the web bank work?', 'faq.a12': 'In game, .bourse deposer [kamas] puts your character’s kamas in it, .bourse retirer takes them back. It is used by the kamas exchange of the website and the launcher, and you can send it to any of your characters.',
-  'faq.q13': 'How do I earn ogrines?', 'faq.a13': 'Vote for the server (reward on every vote + tiers), spin the wheel every day, join events and contests, or buy them for kamas on the exchange.',
+  'faq.q13': 'How do I earn ogrines?', 'faq.a13': 'Spin the wheel every day, join events and contests, or buy them for kamas on the exchange. Coming soon: voting for the server (reward on every vote + tiers).',
   'faq.q14': 'How do achievements work?', 'faq.a14': 'Open the achievements window in game: 484 achievements (levels, areas, monsters, quests). Each gives a big kamas reward, even to your heroes.',
   'dl.s3': 'Sign in with the <strong>e-mail</strong> of your Draco account (or create it right there), then <strong>PLAY</strong>.',
   'dl.c2.h': '👥 Multi-account', 'dl.c2.p': 'All your game accounts in one Draco account: one client per account, or a single one in hero mode.',
@@ -245,4 +245,8 @@ add('pt', {
 });
 // Old per-language texts that are now wrong (old sign-in, old hero mode, instant movement): use the English ones.
 for (const lang of ['es', 'de', 'it', 'pt']) for (const key of ['faq.a4', 'faq.a9', 'dl.s3', 'dl.c2.p', 'reg.p', 'shop.p', 'shop.howBuy', 'bourse.howTo']) delete I18N[lang][key];
+// 14/11/2026: placeholder of the registration password (Draco account + first game account: 8 to 30 characters)
+add('fr', {'f.pwPh8': '8 à 30 caractères'}); add('en', {'f.pwPh8': '8 to 30 characters'});
+add('es', {'f.pwPh8': '8 a 30 caracteres'}); add('de', {'f.pwPh8': '8 bis 30 Zeichen'});
+add('it', {'f.pwPh8': 'Da 8 a 30 caratteri'}); add('pt', {'f.pwPh8': '8 a 30 caracteres'});
 })();

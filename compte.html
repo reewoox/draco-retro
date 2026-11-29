@@ -6,22 +6,21 @@
 <title data-i18n-title="acc.title">Mon compte Draco</title>
 <meta name="description" content="Ton espace Draco : comptes de jeu, personnages, inventaire web, banque web, vote, loterie et historique.">
 <meta name="theme-color" content="#0c0907">
-<link rel="canonical" href="https://reewoox.github.io/draco-retro/compte.html">
+<link rel="canonical" href="https://draco-retro.com/compte.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Draco Retro">
 <meta property="og:title" content="Mon compte Draco">
 <meta property="og:description" content="Ton espace Draco : comptes de jeu, personnages, inventaire web, banque web, vote, loterie et historique.">
-<meta property="og:url" content="https://reewoox.github.io/draco-retro/compte.html">
-<meta property="og:image" content="https://reewoox.github.io/draco-retro/assets/og.jpg">
+<meta property="og:url" content="https://draco-retro.com/compte.html">
+<meta property="og:image" content="https://draco-retro.com/assets/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="robots" content="noindex">
 <link rel="icon" href="assets/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..500,0..1,0&display=block">
-<link rel="stylesheet" href="assets/site.css?v=92e0d93d54">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="assets/site.css?v=521653ea84">
 <style>
 .gacc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:10px}
 .gacc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -43,12 +42,33 @@
   <div class="wrap" style="max-width:1060px">
     <div class="page-head"><div><div class="eyebrow">DRACO</div><h1 data-i18n="acc.h"></h1><p data-i18n="acc.p"></p></div><div class="row" id="who" hidden><span class="muted" id="signed"></span><button class="btn small" id="logout" data-i18n="acc.logout"></button></div></div>
 
+    <div class="alert" id="topNotice" hidden style="max-width:460px;margin:0 auto 16px"></div>
     <form class="form" id="loginForm" novalidate hidden style="max-width:460px;margin:0 auto">
       <label><span data-i18n="acc.email"></span><input type="email" name="email" maxlength="190" autocomplete="email" required></label>
       <label><span data-i18n="acc.pw"></span><input type="password" name="password" maxlength="72" autocomplete="current-password" required></label>
       <div class="alert error" data-err hidden></div>
       <button class="btn fire big" data-i18n="acc.login"></button>
+      <p style="margin:0;font-size:14px;text-align:center" id="forgotWrap" hidden><a href="#" id="forgotLink" data-i18n="mail.forgot"></a></p>
       <p style="margin:0;color:var(--muted);font-size:14px;text-align:center" data-i18n-html="acc.noAccount"></p>
+    </form>
+
+    <!-- e-mail links (plan phase 2): shown only when the server sends e-mails (GET /api/status → mail) -->
+    <form class="form" id="forgotForm" novalidate hidden style="max-width:460px;margin:0 auto">
+      <h2 style="margin:0" data-i18n="mail.forgotH"></h2>
+      <p style="margin:0;color:var(--muted)" data-i18n="mail.forgotP"></p>
+      <label><span data-i18n="acc.email"></span><input type="email" name="email" maxlength="190" autocomplete="email" required></label>
+      <div class="alert error" data-err hidden></div>
+      <button class="btn fire big" data-i18n="mail.send"></button>
+      <p style="margin:0;font-size:14px;text-align:center"><a href="#" data-mail-back data-i18n="mail.back"></a></p>
+    </form>
+    <form class="form" id="resetForm" novalidate hidden style="max-width:460px;margin:0 auto">
+      <h2 style="margin:0" data-i18n="mail.resetH"></h2>
+      <p style="margin:0;color:var(--muted)" data-i18n="mail.resetP"></p>
+      <label><span data-i18n="acc.pw"></span><input type="password" name="password" maxlength="72" autocomplete="new-password" required></label>
+      <label><span data-i18n="f.confirm"></span><input type="password" name="confirm" maxlength="72" autocomplete="new-password" required></label>
+      <div class="alert error" data-err hidden></div>
+      <button class="btn fire big" data-i18n="mail.resetSave"></button>
+      <p style="margin:0;font-size:14px;text-align:center"><a href="#" data-mail-back data-i18n="mail.back"></a></p>
     </form>
 
     <div id="panel" hidden>
@@ -60,15 +80,18 @@
         <button data-tab="historique" data-i18n="acc.tab.history"></button>
         <button data-tab="securite" data-i18n="acc.tab.security"></button>
       </div>
+      <div class="alert" id="verifyBanner" hidden style="margin-bottom:16px"></div>
       <div class="alert" id="notice" hidden style="margin-bottom:16px"></div>
       <div id="view"></div>
     </div>
   </div>
 </main>
 <script src="assets/i18n.js?v=d90f11ecab"></script>
-<script src="assets/i18n-x.js?v=fb3c393f10"></script>
-<script src="assets/i18n-x2.js?v=fe413aaf1e"></script>
-<script src="assets/site.js?v=43d1dcde55"></script>
+<script src="assets/i18n-x.js?v=945c3fb3a0"></script>
+<script src="assets/i18n-x2.js?v=b316c914f0"></script>
+<script src="assets/i18n-bot.js?v=022bd6ca34"></script>
+<script src="assets/i18n-mail.js?v=54ceb60362"></script>
+<script src="assets/site.js?v=f3fd5a6216"></script>
 <script>
 header('compte');
 const TABS = ['apercu', 'comptes', 'inventaire', 'recompenses', 'historique', 'securite'];
@@ -341,7 +364,12 @@ document.addEventListener('click', e => {
   const unlink = e.target.closest('[data-unlink]');
   if (unlink) { if (!confirm(t('acc.unlinkConfirm', {name: unlink.dataset.name}))) return; return run(null, async () => { await post('/api/master/accounts/unlink', {token: getToken(), id: Number(unlink.dataset.unlink)}); await refreshAll(); }); }
   const gpw = e.target.closest('[data-gpw]');
-  if (gpw) { const password = prompt(t('acc.gamePwPrompt', {name: gpw.dataset.name})); if (!password) return; return run(null, async () => { await post('/api/master/accounts/password', {token: getToken(), id: Number(gpw.dataset.gpw), password}); notice(t('acc.gamePwOk', {name: gpw.dataset.name})); }); }
+  if (gpw) {
+    // plan 2.4: a password the owner knows first (this game account's, or the Draco account's)
+    const current = prompt(t('acc.gamePwCurrent', {name: gpw.dataset.name})); if (!current) return;
+    const password = prompt(t('acc.gamePwPrompt', {name: gpw.dataset.name})); if (!password) return;
+    return run(null, async () => { await post('/api/master/accounts/password', {token: getToken(), id: Number(gpw.dataset.gpw), password, current}); notice(t('acc.gamePwOk', {name: gpw.dataset.name})); });
+  }
   const vote = e.target.closest('[data-vote]');
   if (vote) {
     // Open the voting site at once (popup blockers), then record the vote.
@@ -368,7 +396,50 @@ document.addEventListener('click', e => {
   if (e.target.id === 'logoutAll') $('#logout').click();
 });
 $('#logout').onclick = async () => { const token = getToken(); setToken(null); try { await post('/api/master/logout', {token}); } catch {} Object.keys(cache).forEach(k => delete cache[k]); loaded.clear(); render(); };
-document.addEventListener('langchange', render);
+
+// ---------------------------------------------------------------- e-mail links (plan phase 2: address confirmation,
+// forgotten password). Nothing shows until the server says it sends e-mails (GET /api/status → mail: true); the links of
+// its e-mails open this page with ?verify=<code> or ?reset=<code>.
+const mailParams = new URLSearchParams(location.search), resetCode = mailParams.get('reset'), verifyCode = mailParams.get('verify');
+let mailOn = false, mailMode = resetCode ? 'reset' : null;
+function topNotice(text, ok = true) { const n = $('#topNotice'); n.className = 'alert ' + (ok ? 'ok' : 'error'); n.textContent = text || ''; n.hidden = !text; }
+function cleanMailUrl() { const q = new URLSearchParams(location.search); q.delete('reset'); q.delete('verify'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); }
+function renderMail() {
+  const signedIn = !!getToken();
+  $('#forgotWrap').hidden = !mailOn;
+  $('#forgotForm').hidden = signedIn || mailMode !== 'forgot';
+  $('#resetForm').hidden = mailMode !== 'reset';
+  if (mailMode === 'forgot' && !signedIn) $('#loginForm').hidden = true;
+  if (mailMode === 'reset') { $('#loginForm').hidden = true; $('#panel').hidden = true; $('#who').hidden = true; }
+  const banner = $('#verifyBanner'), m = cache.me?.master, show = signedIn && mailOn && !!m && !m.verified;
+  banner.hidden = !show;
+  if (show) { banner.className = 'alert info'; banner.innerHTML = `<b>${esc(t('mail.verifyH'))}</b> — ${esc(t('mail.verifyP', {email: m.email}))} <button class="btn small" id="resendVerify" type="button">${esc(t('mail.resend'))}</button>`; }
+}
+const renderAccount = render;
+render = function () { renderAccount(); renderMail(); };
+async function loadMe() { if (!getToken() || !mailOn) return; try { cache.me = await post('/api/master/me', {token: getToken()}); render(); } catch {} }
+$('#forgotLink').addEventListener('click', e => { e.preventDefault(); mailMode = 'forgot'; topNotice(''); const typed = $('#loginForm [name=email]').value; if (typed) $('#forgotForm [name=email]').value = typed; render(); });
+document.querySelectorAll('[data-mail-back]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); mailMode = null; cleanMailUrl(); render(); }));
+$('#forgotForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
+  run(f, async () => { await post('/api/master/forgot', {email: d.email, lang: LANG}); mailMode = null; f.reset(); topNotice(t('mail.forgotSent')); render(); }); });
+$('#resetForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f));
+  run(f, async () => {
+    if (d.password !== d.confirm) throw new Error(t('err.pwMatch'));
+    const r = await post('/api/master/reset', {code: resetCode, password: d.password});
+    setToken(r.token); mailMode = null; cleanMailUrl(); f.reset(); topNotice(t('mail.resetOk'));
+    Object.keys(cache).forEach(k => delete cache[k]); loaded.clear(); render(); load(tab, true); loadMe();
+  }); });
+document.addEventListener('click', e => {
+  if (e.target.id !== 'resendVerify') return;
+  run(null, async () => { const r = await post('/api/master/verify/send', {token: getToken(), lang: LANG}); notice(t('mail.resent', {email: r.email || cache.me?.master?.email || ''})); });
+});
+fetch('/api/status').then(r => r.json()).then(st => { mailOn = st.mail === true; render(); loadMe(); }).catch(() => {});
+if (verifyCode) {
+  cleanMailUrl();
+  post('/api/master/verify', {code: verifyCode}).then(() => { topNotice(t('mail.verifyOk')); if (cache.me?.master) cache.me.master.verified = true; render(); })
+    .catch(error => topNotice(trServer(error.message), false));
+}
+document.addEventListener('langchange', () => render());
 render();
 gameImages().then(render);
 if (getToken()) { load(tab); if (tab !== 'apercu') load('apercu'); }
