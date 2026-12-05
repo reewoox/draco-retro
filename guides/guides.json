@@ -62,5 +62,101 @@
     "chapeau": "Em Draco, podes levar até 7 heróis com a tua personagem e jogar todos os turnos deles a partir da tua própria janela. Eis como preparar as contas, formar a equipa e manter os teus heróis vivos."
    }
   }
+ },
+ {
+  "slug": "equipement-se-fabrique",
+  "date": "2026-11-29T10:20:15+01:00",
+  "rubrique": "Métiers",
+  "plat": "2026-11-29-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "S'équiper sur Draco : l'équipement ne tombe pas, il se fabrique",
+    "chapeau": "Sur Draco, aucun monstre ne te lâchera une coiffe ou un anneau : tout l'équipement se fabrique. Voici comment trouver une recette, choisir tes 4 métiers, passer par l'HDV et garder tes créations à l'abri."
+   },
+   "en": {
+    "titre": "Gearing up on Draco: equipment never drops, it is crafted",
+    "chapeau": "On Draco, no monster will ever drop a hat or a ring: all equipment is crafted. Here is how to find a recipe, choose your 4 professions, use the marketplace and keep your creations safe."
+   },
+   "es": {
+    "titre": "Equiparse en Draco: el equipo no se suelta, se fabrica",
+    "chapeau": "En Draco, ningún monstruo te soltará un sombrero o un anillo: todo el equipo se fabrica. Así puedes encontrar una receta, elegir tus 4 oficios, usar el mercadillo y poner tus creaciones a salvo."
+   },
+   "de": {
+    "titre": "Ausrüstung auf Draco: Sie wird nicht gedroppt, sondern hergestellt",
+    "chapeau": "Auf Draco lässt kein Monster einen Hut oder einen Ring fallen: Die ganze Ausrüstung wird hergestellt. So findest du ein Rezept, wählst deine 4 Berufe, nutzt den Marktplatz und bringst deine Werke in Sicherheit."
+   },
+   "it": {
+    "titre": "Equipaggiarsi su Draco: l'equipaggiamento non si droppa, si fabbrica",
+    "chapeau": "Su Draco nessun mostro ti lascerà un cappello o un anello: tutto l'equipaggiamento si fabbrica. Ecco come trovare una ricetta, scegliere i tuoi 4 mestieri, usare il mercato e mettere al sicuro le tue creazioni."
+   },
+   "pt": {
+    "titre": "Equipar-se em Draco: o equipamento não cai, fabrica-se",
+    "chapeau": "Em Draco, nenhum monstro te vai largar um chapéu ou um anel: todo o equipamento se fabrica. Vê como encontrar uma receita, escolher as tuas 4 profissões, usar o mercado e pôr as tuas criações a salvo."
+   }
+  }
+ },
+ {
+  "slug": "bot-draco",
+  "date": "2026-12-01T11:10:48+01:00",
+  "rubrique": "Robots et automatisation",
+  "plat": "2026-12-01-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "Le Bot Draco : installer, régler et suivre ton bot",
+    "chapeau": "Sur Draco, botter est permis par le règlement, et le launcher fournit même son propre bot. Voici comment installer le Bot Draco, le régler pour ne pas gaspiller tes 3 vies et le suivre depuis ton téléphone."
+   },
+   "en": {
+    "titre": "The Draco Bot: install, set up and follow your bot",
+    "chapeau": "On Draco, botting is allowed by the rules, and the launcher even comes with its own bot. Here is how to install the Draco Bot, set it up so you don't waste your 3 lives, and follow it from your phone."
+   },
+   "es": {
+    "titre": "El Bot Draco: instalar, configurar y seguir tu bot",
+    "chapeau": "En Draco, botear está permitido por el reglamento, y el launcher incluso trae su propio bot. Así se instala el Bot Draco, se configura para no malgastar tus 3 vidas y se sigue desde el móvil."
+   },
+   "de": {
+    "titre": "Der Draco Bot: installieren, einstellen und verfolgen",
+    "chapeau": "Auf Draco ist Botten laut Regelwerk erlaubt, und der Launcher bringt sogar seinen eigenen Bot mit. So installierst du den Draco Bot, stellst ihn so ein, dass du deine 3 Leben nicht verschwendest, und verfolgst ihn vom Handy aus."
+   },
+   "it": {
+    "titre": "Il Bot Draco: installare, configurare e seguire il tuo bot",
+    "chapeau": "Su Draco usare i bot è permesso dal regolamento, e il launcher ne fornisce perfino uno suo. Ecco come installare il Bot Draco, configurarlo per non sprecare le tue 3 vite e seguirlo dal telefono."
+   },
+   "pt": {
+    "titre": "O Bot Draco: instalar, configurar e acompanhar o teu bot",
+    "chapeau": "Em Draco, usar bots é permitido pelo regulamento, e o launcher até traz o seu próprio bot. Vê como instalar o Bot Draco, configurá-lo para não desperdiçar as tuas 3 vidas e acompanhá-lo pelo telemóvel."
+   }
+  }
+ },
+ {
+  "slug": "ogrines-boutique-et-bourse",
+  "date": "2026-12-04T16:37:44+01:00",
+  "rubrique": "Ton compte Draco",
+  "plat": "2026-12-04-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "Les ogrines sur Draco : les gagner, les dépenser, les échanger",
+    "chapeau": "Les ogrines ouvrent la boutique, la roue de la fortune et les paris des événements. Voici comment les gagner, les dépenser et les échanger contre des kamas sur Draco."
+   },
+   "en": {
+    "titre": "Ogrines on Draco: earn them, spend them, trade them",
+    "chapeau": "Ogrines open up the shop, the wheel of fortune and event bets. Here is how to earn them, spend them and trade them for kamas on Draco."
+   },
+   "es": {
+    "titre": "Las ogrinas en Draco: ganarlas, gastarlas, intercambiarlas",
+    "chapeau": "Las ogrinas abren la tienda, la ruleta de la fortuna y las apuestas de los eventos. Así puedes ganarlas, gastarlas y cambiarlas por kamas en Draco."
+   },
+   "de": {
+    "titre": "Ogrinen auf Draco: verdienen, ausgeben, tauschen",
+    "chapeau": "Mit Ogrinen nutzt du den Shop, das Glücksrad und die Wetten bei Events. So verdienst du sie, gibst sie aus und tauschst sie auf Draco gegen Kamas."
+   },
+   "it": {
+    "titre": "Le ogrine su Draco: guadagnarle, spenderle, scambiarle",
+    "chapeau": "Le ogrine aprono il negozio, la ruota della fortuna e le scommesse degli eventi. Ecco come guadagnarle, spenderle e scambiarle con kamas su Draco."
+   },
+   "pt": {
+    "titre": "As ogrinas em Draco: ganhá-las, gastá-las, trocá-las",
+    "chapeau": "As ogrinas abrem a loja, a roda da sorte e as apostas dos eventos. Eis como ganhá-las, gastá-las e trocá-las por kamas em Draco."
+   }
+  }
  }
 ]

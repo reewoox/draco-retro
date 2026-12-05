@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#0b0a0d">
   <title>Bot Draco</title>
   <link rel="icon" href="../assets/favicon.ico">
-  <link rel="stylesheet" href="/assets/fonts/fonts.css">
-  <link rel="stylesheet" href="app.css?v=mwi4g69f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..500,0..1,0&display=block">
+  <link rel="stylesheet" href="app.css?v=mxa98a66">
   <style>.login-other{display:none}.relay-offline{position:sticky;top:0;z-index:50;display:flex;gap:10px;align-items:center;padding:10px 14px;background:#4a1d17;color:#ffd9cf;font-size:14px}.relay-offline .t{flex:1}</style>
 </head>
 <body>
@@ -49,6 +51,12 @@
         <button class="btn icon" id="btn-logout" hidden title="Se déconnecter"><span class="ms">logout</span></button>
       </div>
     </header>
+
+    <div class="conn-banner" id="conn-banner" role="status" aria-live="polite" hidden>
+      <span class="ms">cloud_off</span>
+      <span class="conn-text">Connexion au serveur interrompue — reconnexion automatique en cours…</span>
+      <button class="btn small" type="button" id="conn-retry"><span class="ms">refresh</span>Reconnecter</button>
+    </div>
 
     <div class="layout">
       <aside class="bots" id="bots"></aside>
@@ -93,7 +101,7 @@
   </dialog>
 
   <div class="toasts" id="toasts"></div>
-  <script src="phone-shim.js?v=mwi4g69f"></script>
-  <script src="app.js?v=mwi4g69f" type="module"></script>
+  <script src="phone-shim.js?v=mxa98a66"></script>
+  <script src="app.js?v=mxa98a66" type="module"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 // by the site relay to the Bot Draco extension running on the player's PC (site/lib/bot-relay.mjs, relay.mjs).
 // Signed in with the Draco account of the site (same token as the other pages: localStorage "draco.master").
 (() => {
+  window.__DRACO_PHONE_RELAY = true;
   const KEY = 'draco.master';
   const getToken = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
   const setToken = v => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} };
@@ -48,45 +49,99 @@
   };
 
   // --- Live stream: long polling of the site instead of Server-Sent Events -------------------------------------------
+  let activeSource = null;
   class RelayEventSource {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 2;
     constructor() {
       this.listeners = new Map();
       this.closed = false;
+      this.readyState = RelayEventSource.CONNECTING;
+      this._sleepResolve = null;
+      this._sleepTimer = null;
+      activeSource = this;
       this.run();
     }
     addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
     emit(type, data) { for (const fn of this.listeners.get(type) || []) { try { fn({type, data}); } catch (e) { console.error(e); } } }
-    close() { this.closed = true; this.abort?.abort(); }
+    close() {
+      this.closed = true;
+      this.readyState = RelayEventSource.CLOSED;
+      this.abort?.abort();
+      this._wakeSleep();
+      if (activeSource === this) activeSource = null;
+    }
+    _wakeSleep() {
+      if (this._sleepTimer) { clearTimeout(this._sleepTimer); this._sleepTimer = null; }
+      if (this._sleepResolve) { const r = this._sleepResolve; this._sleepResolve = null; r(); }
+    }
+    wake() {
+      if (this.closed) return;
+      this._wakeSleep();
+      // Abort a hung long-poll after device sleep so the loop immediately re-syncs
+      try { this.abort?.abort(); } catch {}
+    }
+    _sleep(ms) {
+      return new Promise(res => {
+        this._sleepResolve = res;
+        this._sleepTimer = setTimeout(() => { this._sleepTimer = null; this._sleepResolve = null; res(); }, ms);
+      });
+    }
     async hello() {
       const r = await site('/api/bot/relay/call', {method: 'GET', path: '/api/hello'});
       if (r.status !== 200) throw Object.assign(Error(r.body?.error || 'le PC ne répond pas'), {status: r.status});
+      this.readyState = RelayEventSource.OPEN;
       this.emit('hello', JSON.stringify(r.body));
     }
     async run() {
-      let seq = null, failures = 0;
+      let seq = null, failures = 0, wasOffline = false;
       while (!this.closed) {
         try {
           this.abort = new AbortController();
           if (seq === null) {
+            this.readyState = RelayEventSource.CONNECTING;
             seq = (await site('/api/bot/relay/events', {since: -1}, this.abort.signal)).seq; // where the stream stands now
             await this.hello();
+            online();
+            wasOffline = false;
           }
           const r = await site('/api/bot/relay/events', {since: seq}, this.abort.signal);
           failures = 0;
-          if (r.online === false) offline(); else online();
+          if (r.online === false) {
+            wasOffline = true;
+            this.readyState = RelayEventSource.CONNECTING;
+            offline();
+            this.onerror?.(new Event('error'));
+          } else {
+            online();
+            if (wasOffline) { wasOffline = false; seq = null; continue; }
+            this.readyState = RelayEventSource.OPEN;
+          }
           if (r.reset) { seq = null; continue; }
-          for (const e of r.events) this.emit(e.type, e.data);
+          for (const e of r.events || []) this.emit(e.type, e.data);
+          this.emit('ping', '{}');
           seq = r.seq;
         } catch (e) {
           if (this.closed) return;
-          if (e.status === 503 || e.status === 504) offline(e.message);
+          if (e.name === 'AbortError') { seq = null; continue; }
+          this.readyState = RelayEventSource.CONNECTING;
+          if (e.status === 503 || e.status === 504) { wasOffline = true; offline(e.message); }
+          this.onerror?.(e);
           seq = null;
-          await new Promise(res => setTimeout(res, Math.min(15000, 1500 * 2 ** Math.min(failures++, 3))));
+          await this._sleep(Math.min(15000, 1500 * 2 ** Math.min(failures++, 3)));
         }
       }
     }
   }
   window.EventSource = RelayEventSource;
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeSource) activeSource.wake();
+  });
+  window.addEventListener('online', () => {
+    if (activeSource) activeSource.wake();
+  });
 
   // --- "Your PC is not reachable" banner ------------------------------------------------------------------------------
   let banner = null;
@@ -94,8 +149,13 @@
     if (!banner) {
       banner = document.createElement('div');
       banner.className = 'relay-offline';
+      banner.setAttribute('role', 'status');
+      banner.setAttribute('aria-live', 'polite');
       banner.innerHTML = '<span class="ms">cloud_off</span><span class="t"></span><button class="btn" type="button">Réessayer</button>';
-      banner.querySelector('button').onclick = () => location.reload();
+      banner.querySelector('button').onclick = () => {
+        if (activeSource) activeSource.wake();
+        else location.reload();
+      };
       document.body.prepend(banner);
     }
     banner.querySelector('.t').textContent = text || 'Ton PC n\'est pas joignable : ouvre le launcher Draco sur ton PC et lance le Bot Draco (onglet Extensions).';

@@ -7,11 +7,16 @@ const fmt = n => (n === null || n === undefined || Number.isNaN(n) ? '–' : Mat
 const clock = t => new Date(t).toLocaleTimeString('fr-FR', {hour12: false});
 const CLASS_NAMES = {1: 'Féca', 2: 'Osamodas', 3: 'Enutrof', 4: 'Sram', 5: 'Xélor', 6: 'Ecaflip', 7: 'Eniripsa', 8: 'Iop', 9: 'Crâ', 10: 'Sadida', 11: 'Sacrieur', 12: 'Pandawa'};
 const CLASS_KEYS = ['feca', 'osamodas', 'enutrof', 'sram', 'xelor', 'ecaflip', 'eniripsa', 'iop', 'cra', 'sadida', 'sacrieur', 'pandawa'];
-const STATUS = {connexion: 'Connexion', chasse: 'Chasse', trajet: 'En route', combat: 'Combat', repos: 'Repos', vente: 'Vente HDV', pause: 'En pause', 'arrêté': 'Arrêté', erreur: 'Erreur', recolte: 'Récolte', fabrication: 'Fabrication'};
-const statusClass = s => 'st-' + ({'arrêté': 'arrete'}[s] || s || 'connexion');
+const STATUS = {connexion: 'Connexion', chasse: 'Chasse', trajet: 'En route', combat: 'Combat', repos: 'Repos', vente: 'Vente HDV', pause: 'En pause', 'arrêté': 'Arrêté', erreur: 'Erreur', recolte: 'Récolte', fabrication: 'Fabrication', attente: 'En attente', poste: 'Poste', donjon: 'Donjon', banque: 'Banque'};
+const statusClass = s => 'st-' + ({'arrêté': 'arrete', 'récolte': 'recolte'}[s] || String(s || 'connexion').toLowerCase().replace(/[^a-z0-9_-]/g, ''));
 const TABS = [['direct', 'live_tv', 'Direct'], ['carte', 'map', 'Carte'], ['monde', 'public', 'Monde'], ['equipe', 'groups', 'Équipe'], ['combat', 'swords', 'Combat'], ['atelier', 'handyman', 'Atelier'], ['metiers', 'construction', 'Métiers'], ['inventaire', 'backpack', 'Sac'], ['stuffs', 'checkroom', 'Stuffs'], ['equiper', 'shield_person', 'S\'équiper'], ['journal', 'receipt_long', 'Journal'], ['bilan', 'monitoring', 'Bilan'], ['reglages', 'tune', 'Réglages']];
 
-const store = {info: null, bots: new Map(), selected: null, tab: 'direct', liveMode: 'client', maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all', stuffDraft: {}, stuffSlot: 6, stuffSets: null};
+const CAN_MIRROR = !window.__DRACO_PHONE_RELAY;
+const initialLiveMode = () => {
+  if (!CAN_MIRROR) return 'schema';
+  try { return localStorage.getItem('dbot-live-mode') === 'schema' ? 'schema' : 'client'; } catch { return 'client'; }
+};
+const store = {info: null, bots: new Map(), selected: null, tab: 'direct', liveMode: initialLiveMode(), mirrorState: {status: 'loading', text: '', bot: ''}, sseConnected: true, sseEverConnected: false, sseLastMsg: 0, maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all', invQuery: '', invSort: 'value', invLimit: 80, routeExpanded: false, jobBotKey: null, logFilter: 'all', logQuery: '', stuffDraft: {}, stuffSlot: 6, stuffSets: null};
 const itemIcon = template => (store.icons[template] ? `../img/items/${store.icons[template]}.webp` : '');
 const kamas = n => `${fmt(n)} k`;
 
@@ -31,8 +36,19 @@ function toast(text, bad = false) {
   $('#toasts').append(el);
   setTimeout(() => el.remove(), 5000);
 }
-const classOf = gfx => (gfx ? [Math.floor(gfx / 10), gfx % 10] : [null, 0]);
-const classIcon = (classId, sex = 0) => (classId ? `../assets/class-${classId}_${sex ? 1 : 0}.png` : '');
+function classOf(gfx, s = null) {
+  const me = s?.fight?.fighters?.find(x => x.me);
+  const rawClass = Number(s?.classId) || Number(me?.classId) || 0;
+  const rawSex = s?.sex === 0 || s?.sex === 1 ? s.sex : (me?.sex === 0 || me?.sex === 1 ? me.sex : null);
+  const g = Number(gfx) || 0;
+  const gClass = g >= 10 && g <= 129 ? Math.floor(g / 10) : 0;
+  const cls = rawClass >= 1 && rawClass <= 12 ? rawClass : (gClass >= 1 && gClass <= 12 ? gClass : null);
+  if (!cls) return [null, 0];
+  // StarLoco funeral/tombstone gfx uses *3 (e.g. 113, 93, 13): only *1 is female.
+  const sex = rawSex !== null ? rawSex : (g >= 10 && g <= 129 && g % 10 === 1 ? 1 : 0);
+  return [cls, sex];
+}
+const classIcon = (classId, sex = 0) => (classId >= 1 && classId <= 12 ? `../assets/class-${classId}_${sex ? 1 : 0}.png` : '');
 const monsterImg = template => (store.gfx[template] ? `../img/monsters/${store.gfx[template]}.webp` : '');
 const lifePct = (life, max) => (max > 0 ? Math.max(0, Math.min(100, (life / max) * 100)) : 0);
 const current = () => store.bots.get(store.selected);
@@ -52,9 +68,38 @@ function duration(ms) {
 }
 
 // --- Start ------------------------------------------------------------------------------------------------------------
+let bootRetryTimer = null, bootRetryDelay = 1500;
+function showBootOffline(show) {
+  let box = $('#boot-offline');
+  if (!show) { box?.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'boot-offline';
+    box.className = 'login';
+    box.innerHTML = `<div class="panel" role="status" aria-live="polite">
+      <img src="../assets/favicon.ico" alt="">
+      <h1>Bot Draco</h1>
+      <p class="muted" style="margin:0">Impossible de joindre le serveur du bot. Nouvelle tentative automatique en cours…</p>
+      <button class="btn primary" type="button" id="boot-retry-btn" style="justify-content:center"><span class="ms">refresh</span>Réessayer maintenant</button>
+    </div>`;
+    document.body.append(box);
+    $('#boot-retry-btn')?.addEventListener('click', () => { clearTimeout(bootRetryTimer); bootRetryDelay = 1500; boot(); });
+  }
+}
 async function boot() {
-  try { store.info = await fetch('/api/info', {credentials: 'same-origin'}).then(r => r.json()); }
-  catch { document.body.textContent = "Impossible de joindre l'application du bot."; return; }
+  clearTimeout(bootRetryTimer);
+  try {
+    const r = await fetch('/api/info', {credentials: 'same-origin', cache: 'no-store'});
+    if (!r.ok) throw Error(`HTTP ${r.status}`);
+    store.info = await r.json();
+    bootRetryDelay = 1500;
+    showBootOffline(false);
+  } catch {
+    showBootOffline(true);
+    bootRetryTimer = setTimeout(() => boot(), bootRetryDelay);
+    bootRetryDelay = Math.min(8000, Math.round(bootRetryDelay * 1.5));
+    return;
+  }
   if (!store.info.authorized) return showLogin();
   showApp();
 }
@@ -92,18 +137,82 @@ async function showApp() {
   render();
 }
 $('#btn-logout').addEventListener('click', async () => { await api('/api/logout', {method: 'POST', body: {}}).catch(() => {}); location.reload(); });
+$('#conn-retry')?.addEventListener('click', () => { sseRetryDelay = 1500; connect(); });
 
-let source;
+function updateConnBanner() {
+  const el = $('#conn-banner');
+  if (!el) return;
+  // On the phone relay, phone-shim.js renders its own .relay-offline banner.
+  el.hidden = !!window.__DRACO_PHONE_RELAY || store.sseConnected || (!store.sseEverConnected && !sseInitialGraceElapsed);
+}
+
+let source, sseReconnectTimer = null, sseGraceTimer = null, sseInitialGraceElapsed = false, sseRetryDelay = 1500;
+function markSseAlive() {
+  store.sseLastMsg = Date.now();
+}
+function scheduleSseReconnect() {
+  if (sseReconnectTimer) return;
+  sseReconnectTimer = setTimeout(() => {
+    sseReconnectTimer = null;
+    if (!store.sseConnected || !source || source.readyState === 2) connect();
+  }, sseRetryDelay);
+  sseRetryDelay = Math.min(10000, Math.round(sseRetryDelay * 1.5));
+}
+function pingLiveClientAlive() {
+  const iframe = $('#live-client');
+  if (iframe?.contentWindow) {
+    try { iframe.contentWindow.postMessage({type: 'check-alive'}, location.origin); } catch {}
+  }
+}
 function connect() {
+  clearTimeout(sseReconnectTimer);
+  sseReconnectTimer = null;
+  clearTimeout(sseGraceTimer);
   source?.close();
   source = new EventSource('/api/events');
+  markSseAlive();
+  if (!store.sseEverConnected && !sseInitialGraceElapsed) {
+    sseGraceTimer = setTimeout(() => {
+      sseInitialGraceElapsed = true;
+      if (!store.sseEverConnected) {
+        store.sseConnected = false;
+        updateConnBanner();
+        updateMirrorBadge(current());
+      }
+    }, 3500);
+  }
+  source.onerror = () => {
+    const closed = source?.readyState === 2;
+    if (store.sseConnected) {
+      store.sseConnected = false;
+      updateConnBanner();
+      updateMirrorBadge(current());
+    }
+    if (closed) scheduleSseReconnect();
+  };
+  source.addEventListener('ping', () => {
+    markSseAlive();
+  });
   source.addEventListener('hello', e => {
+    markSseAlive();
+    clearTimeout(sseGraceTimer);
+    sseRetryDelay = 1500;
     const {bots} = JSON.parse(e.data);
-    store.bots = new Map(bots.map(b => [b.key, {meta: b, state: b.state, logs: b.logs || [], inventory: b.inventory, xp: []}]));
+    const wasDisconnected = store.sseEverConnected && !store.sseConnected;
+    store.sseEverConnected = true;
+    store.sseConnected = true;
+    updateConnBanner();
+    const prevBots = store.bots;
+    store.bots = new Map(bots.map(b => {
+      const old = prevBots.get(b.key);
+      return [b.key, {meta: b, state: b.state, logs: b.logs || [], inventory: b.inventory, xp: old?.xp || [], liveEvents: old?.liveEvents}];
+    }));
     if (!store.selected || !store.bots.has(store.selected)) store.selected = bots.find(b => b.running)?.key || bots[0]?.key || null;
     render();
+    if (wasDisconnected) pingLiveClientAlive();
   });
   source.addEventListener('bot', e => {
+    markSseAlive();
     const m = JSON.parse(e.data);
     const b = store.bots.get(m.key) || {meta: m, state: null, logs: [], inventory: null, xp: []};
     const added = !store.bots.has(m.key);
@@ -113,6 +222,7 @@ function connect() {
     schedule();
   });
   source.addEventListener('state', e => {
+    markSseAlive();
     const {key, state} = JSON.parse(e.data);
     const b = store.bots.get(key);
     if (!b) return;
@@ -123,6 +233,7 @@ function connect() {
     schedule();
   });
   source.addEventListener('log', e => {
+    markSseAlive();
     const {key, line} = JSON.parse(e.data);
     const b = store.bots.get(key);
     if (!b) return;
@@ -130,8 +241,9 @@ function connect() {
     if (b.logs.length > 500) b.logs.shift();
     if (key === store.selected && store.tab === 'journal') appendLog(line);
   });
-  source.addEventListener('alert', e => showAlert(JSON.parse(e.data)));
+  source.addEventListener('alert', e => { markSseAlive(); showAlert(JSON.parse(e.data)); });
   source.addEventListener('inventory', e => {
+    markSseAlive();
     const {key, inventory} = JSON.parse(e.data);
     const b = store.bots.get(key);
     if (!b) return;
@@ -139,13 +251,39 @@ function connect() {
     if (key === store.selected && store.tab === 'inventaire') updateInventory(b);
   });
   source.addEventListener('removed', e => {
+    markSseAlive();
     const {key} = JSON.parse(e.data);
     store.bots.delete(key);
     if (store.selected === key) store.selected = store.bots.keys().next().value || null;
     render();
   });
-  source.addEventListener('history', () => { store.history = null; if (store.tab === 'bilan') loadHistory(); });
+  source.addEventListener('history', () => { markSseAlive(); store.history = null; if (store.tab === 'bilan') loadHistory(); });
 }
+
+// Wake-up & stale-stream watchdog: recover immediately after laptop sleep, tab switch, or silent TCP drop.
+if (!window.__DRACO_PHONE_RELAY) {
+  setInterval(() => {
+    if (!source || !store.info?.authorized) return;
+    if (store.sseConnected && store.sseLastMsg && Date.now() - store.sseLastMsg > 45_000) {
+      store.sseConnected = false;
+      updateConnBanner();
+      updateMirrorBadge(current());
+      connect();
+    }
+  }, 15_000);
+}
+function wakeConnections() {
+  if (!store.info) { boot(); return; }
+  if (!store.info.authorized) return;
+  const stale = store.sseLastMsg && Date.now() - store.sseLastMsg > 35_000;
+  if (!store.sseConnected || !source || source.readyState === 2 || (!window.__DRACO_PHONE_RELAY && stale)) {
+    sseRetryDelay = 1500;
+    connect();
+  }
+  pingLiveClientAlive();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeConnections(); });
+window.addEventListener('online', () => wakeConnections());
 
 // --- Alerts (chosen on each device: this PC, a phone…) -----------------------------------------------------------------
 const ALERT_KINDS = [['defaite', 'Défaite'], ['niveau', 'Niveau (son et notification tous les 10)'], ['vente', 'Objet vendu'], ['probleme', 'Problème (déconnexion, erreur)'], ['arret', 'Fin de session'], ['hdv', 'Mise en vente à l\'HDV']];
@@ -194,13 +332,18 @@ function renderList() {
   const el = $('#bots');
   const bots = [...store.bots.values()];
   el.innerHTML = `<div class="bots-title"><h2>Bots (${bots.filter(b => b.meta.running).length} actif${bots.filter(b => b.meta.running).length > 1 ? 's' : ''})</h2></div>` + bots.map(b => {
-    const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx);
-    const where = s.map ? `[${s.map.x},${s.map.y}]` : '';
-    return `<button class="bot-card${b.meta.key === store.selected ? ' selected' : ''}" data-key="${esc(b.meta.key)}">
+    const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx, s);
+    const meta2 = [
+      s.level ? `Niv. ${s.level}` : '',
+      s.map ? `[${s.map.x},${s.map.y}]` : '',
+      s.maxLife ? `${fmt(s.life)}/${fmt(s.maxLife)} PV` : '',
+      s.team?.heroes?.length ? `+${s.team.heroes.length} héros` : '',
+    ].filter(Boolean).join(' · ');
+    return `<button type="button" class="bot-card${b.meta.key === store.selected ? ' selected' : ''}" data-key="${esc(b.meta.key)}" aria-pressed="${b.meta.key === store.selected}">
       <div class="avatar">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}</div>
       <div style="min-width:0">
         <div class="name"><b>${esc(nameOf(b))}</b><span class="pill ${statusClass(st)}">${STATUS[st] || st}</span></div>
-        <div class="line2">${s.level ? `Niv. ${s.level} · ` : ''}${where}${s.maxLife ? ` · ${fmt(s.life)}/${fmt(s.maxLife)} PV` : ''}${s.team?.heroes?.length ? ` · +${s.team.heroes.length} héros` : ''}</div>
+        <div class="line2">${meta2}</div>
         <div class="bar"><i style="width:${lifePct(s.life, s.maxLife)}%"></i></div>
       </div>
     </button>`;
@@ -210,80 +353,216 @@ $('#bots').addEventListener('click', e => {
   const card = e.target.closest('.bot-card');
   if (!card || card.dataset.key === store.selected) return;
   store.selected = card.dataset.key;
+  store.invLimit = 80;
+  store.routeExpanded = false;
   render();
 });
 
 // --- Detail -----------------------------------------------------------------------------------------------------------
 function render() { renderList(); renderDetail(); }
 
-function renderDetail() {
+function ensureDetailShell() {
   const el = $('#detail');
-  store.drawn = {};
-  const b = current();
-  if (!b) {
-    el.innerHTML = `<div class="panel empty"><span class="ms">smart_toy</span><h2>Aucun bot lancé</h2>
+  if (!el || $('#hero')) return;
+  const isClient = CAN_MIRROR && store.liveMode !== 'schema';
+  el.innerHTML = `<div class="panel empty" id="detail-empty" hidden><span class="ms">smart_toy</span><h2>Aucun bot lancé</h2>
       <p>Lance un bot sur un de tes comptes : il cherche des monstres à sa mesure, se bat et se déplace tout seul de carte en carte.</p>
-      <button class="btn primary" data-action="new"><span class="ms">add</span>Nouveau bot</button></div>`;
-    return;
-  }
-  el.innerHTML = `<section class="panel hero" id="hero"></section>
-    <nav class="panel tabs" id="tabs">${TABS.map(([id, icon, label]) => `<button data-tab="${id}" class="${store.tab === id ? 'on' : ''}"><span class="ms">${icon}</span>${label}<span class="badge" data-badge="${id}" hidden></span></button>`).join('')}</nav>
-    <div id="tab"></div>`;
-  $('#tabs .on')?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); // the tab bar scrolls on a phone
-  renderTab();
-  updateDetail();
-}
-
-function renderTab() {
-  const el = $('#tab');
-  store.drawn = {};
-  if (store.tab === 'direct') {
-    const b = current(), botKey = b?.meta.key || '';
-    const isClient = store.liveMode !== 'schema';
-    el.innerHTML = `<div class="tab grid-2 live">
+      <button class="btn primary" data-action="new"><span class="ms">add</span>Nouveau bot</button></div>
+    <section class="panel hero" id="hero" hidden></section>
+    <nav class="panel tabs" id="tabs" role="tablist" aria-label="Sections du bot" hidden>${TABS.map(([id, icon, label]) => `<button data-tab="${id}" role="tab" aria-selected="${store.tab === id}" class="${store.tab === id ? 'on' : ''}"><span class="ms">${icon}</span>${label}<span class="badge" data-badge="${id}" hidden></span></button>`).join('')}</nav>
+    <div class="tab grid-2 live" id="live-panel" hidden>
       <div class="panel mapbox live-box" id="live-box">
         <div class="maphead">
           <div class="maphead-title">
+            <span class="live-bot-pill" id="live-bot-pill"></span>
             <b id="live-title">Direct</b>
             <span class="muted" id="live-sub"></span>
+            <span class="mirror-badge" id="live-mirror-badge" role="status" aria-live="polite"${isClient ? '' : ' hidden'}></span>
           </div>
           <div class="maphead-actions">
-            <div class="chips live-modes" id="live-modes">
-              <button class="chip${isClient ? ' on' : ''}" type="button" data-live-mode="client" title="Affichage complet du client PC Draco 1.41.9"><span class="ms" style="font-size:15px;vertical-align:-3px">desktop_windows</span> Client PC</button>
-              <button class="chip${!isClient ? ' on' : ''}" type="button" data-live-mode="schema" title="Schéma tactique des cases et intentions"><span class="ms" style="font-size:15px;vertical-align:-3px">grid_4x4</span> Tactique</button>
+            ${CAN_MIRROR ? `<div class="chips live-modes" id="live-modes" role="group" aria-label="Mode d'affichage">
+              <button class="chip${isClient ? ' on' : ''}" type="button" data-live-mode="client" aria-pressed="${isClient}" title="Affichage complet du client PC Draco 1.41.9"><span class="ms">desktop_windows</span><span>Client PC</span></button>
+              <button class="chip${!isClient ? ' on' : ''}" type="button" data-live-mode="schema" aria-pressed="${!isClient}" title="Schéma tactique des cases et intentions"><span class="ms">grid_4x4</span><span>Tactique</span></button>
             </div>
+            <button class="btn icon small live-reload-btn" id="live-reload-btn" type="button" data-action="reload-mirror" title="Recharger le Client PC (R)" aria-label="Recharger le Client PC"${isClient ? '' : ' hidden'}>
+              <span class="ms">refresh</span>
+            </button>` : ''}
             <button class="btn icon small live-fs-btn" id="live-fs-btn" type="button" data-action="toggle-fullscreen" title="Plein écran (F)" aria-label="Plein écran">
               <span class="ms">fullscreen</span>
             </button>
           </div>
         </div>
-        <div id="live-client-wrap" class="live-client-wrap"${isClient ? '' : ' hidden'}>
-          ${isClient && botKey ? `<iframe id="live-client" class="live-client" src="/mirror/view.html?bot=${encodeURIComponent(botKey)}" data-bot="${esc(botKey)}" allow="autoplay"></iframe>` : ''}
-        </div>
+        <div id="live-client-wrap" class="live-client-wrap"${isClient ? '' : ' hidden'}></div>
         <div id="live-svg" class="live-svg"${isClient ? ' hidden' : ''} title="Double-cliquez pour basculer le plein écran"></div>
         <div class="live-caption" id="live-caption"></div>
       </div>
       <div class="tab">
         <div class="panel card"><h3>Ce qu'il pense</h3><div id="live-think" class="think"></div></div>
         <div class="panel card"><h3>En direct <span class="muted" id="feed-meta"></span></h3><div id="live-feed" class="feed2"></div></div>
-      </div></div>`;
-    $('#live-modes')?.addEventListener('click', e => {
-      const btn = e.target.closest('[data-live-mode]');
-      if (!btn || btn.dataset.liveMode === store.liveMode) return;
-      store.liveMode = btn.dataset.liveMode;
-      renderTab();
-      updateDetail();
+      </div>
+    </div>
+    <div id="tab" hidden></div>`;
+  $('#live-modes')?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-live-mode]');
+    if (!btn || btn.dataset.liveMode === store.liveMode) return;
+    store.liveMode = btn.dataset.liveMode;
+    try { localStorage.setItem('dbot-live-mode', store.liveMode); } catch {}
+    renderTab();
+    updateDetail();
+  });
+}
+
+function updateMirrorBadge(b) {
+  const el = $('#live-mirror-badge');
+  if (!el) return;
+  const isClient = CAN_MIRROR && store.liveMode !== 'schema';
+  el.hidden = !isClient;
+  if (!isClient) return;
+  let cls = 'is-loading', label = 'Chargement…', tip = '';
+  const ms = store.mirrorState || {};
+  if (!store.sseConnected) {
+    cls = 'is-error'; label = 'Reconnexion…'; tip = 'Flux du serveur interrompu, reconnexion automatique en cours';
+  } else if (ms.status === 'error') {
+    cls = 'is-error'; label = 'Indisponible'; tip = ms.text || 'Erreur du Client PC';
+  } else if (b && !b.meta.running && !b.state?.map) {
+    cls = 'is-waiting'; label = 'Bot arrêté'; tip = 'Lance le bot pour voir sa carte en direct';
+  } else if (ms.status === 'waiting') {
+    cls = 'is-waiting'; label = b?.meta.running ? 'Connexion…' : 'En attente'; tip = ms.text || '';
+  } else if (ms.status === 'ready') {
+    cls = 'is-live'; label = 'En direct'; tip = b ? `Client PC connecté sur ${nameOf(b)}` : 'Client PC en direct';
+  } else {
+    cls = 'is-loading'; label = ms.text && /Changement|Reconnexion/i.test(ms.text) ? 'Bascule…' : 'Chargement…'; tip = ms.text || 'Chargement du client Draco 1.41.9…';
+  }
+  const sig = `${cls}|${label}|${tip}`;
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.className = `mirror-badge ${cls}`;
+  el.textContent = label;
+  el.title = tip;
+}
+
+function reloadLiveClient() {
+  if (!CAN_MIRROR) return;
+  const b = current(), wrap = $('#live-client-wrap');
+  if (!b || !wrap) return;
+  const btn = $('#live-reload-btn');
+  if (btn) {
+    btn.classList.remove('spinning');
+    void btn.offsetWidth;
+    btn.classList.add('spinning');
+    setTimeout(() => btn.classList.remove('spinning'), 700);
+  }
+  store.mirrorCanSwitch = false;
+  store.mirrorState = {status: 'loading', text: 'Rechargement du client…', bot: b.meta.key};
+  updateMirrorBadge(b);
+  const old = $('#live-client');
+  if (old) old.remove();
+  syncLiveClient(b);
+}
+
+function syncLiveClient(b) {
+  if (!CAN_MIRROR || store.liveMode === 'schema' || !b) return;
+  const wrap = $('#live-client-wrap');
+  if (!wrap) return;
+  let iframe = $('#live-client');
+  const botKey = b.meta.key;
+  const frameTitle = `Client PC Draco 1.41.9 — ${nameOf(b)}`;
+  if (!iframe) {
+    store.mirrorCanSwitch = false;
+    store.mirrorState = {status: 'loading', text: 'Chargement du client Draco 1.41.9…', bot: botKey};
+    updateMirrorBadge(b);
+    iframe = document.createElement('iframe');
+    iframe.id = 'live-client';
+    iframe.className = 'live-client';
+    iframe.title = frameTitle;
+    iframe.src = `/mirror/view.html?bot=${encodeURIComponent(botKey)}`;
+    iframe.dataset.bot = botKey;
+    iframe.allow = 'autoplay';
+    wrap.appendChild(iframe);
+  } else if (iframe.dataset.bot !== botKey) {
+    iframe.dataset.bot = botKey;
+    iframe.title = frameTitle;
+    store.mirrorState = {status: 'loading', text: 'Changement de bot…', bot: botKey};
+    updateMirrorBadge(b);
+    if (store.mirrorCanSwitch) {
+      try { iframe.contentWindow?.postMessage({type: 'switch-bot', bot: botKey}, location.origin); } catch {}
+    } else {
+      iframe.src = `/mirror/view.html?bot=${encodeURIComponent(botKey)}`;
+    }
+  }
+}
+
+function renderDetail() {
+  ensureDetailShell();
+  store.drawn = {};
+  const b = current();
+  const has = !!b;
+  $('#detail-empty').hidden = has;
+  $('#hero').hidden = !has;
+  $('#tabs').hidden = !has;
+  if (!has) {
+    $('#live-panel').hidden = true;
+    $('#tab').hidden = true;
+    return;
+  }
+  $('#tabs').querySelectorAll('button').forEach(x => {
+    const on = x.dataset.tab === store.tab;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-selected', String(on));
+  });
+  $('#tabs .on')?.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); // the tab bar scrolls on a phone
+  renderTab();
+  updateDetail();
+}
+
+function renderTab() {
+  const el = $('#tab'), live = $('#live-panel');
+  if (!el || !live) return;
+  store.drawn = {};
+  if (store.tab === 'direct') {
+    const isClient = CAN_MIRROR && store.liveMode !== 'schema';
+    live.hidden = false;
+    el.hidden = true;
+    $('#live-client-wrap').hidden = !isClient;
+    $('#live-svg').hidden = isClient;
+    const reloadBtn = $('#live-reload-btn');
+    if (reloadBtn) reloadBtn.hidden = !isClient;
+    $('#live-modes')?.querySelectorAll('[data-live-mode]').forEach(btn => {
+      const on = btn.dataset.liveMode === (isClient ? 'client' : 'schema');
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', String(on));
     });
+    if (isClient) syncLiveClient(current());
+    else {
+      const oldFrame = $('#live-client');
+      if (oldFrame) {
+        oldFrame.src = 'about:blank';
+        oldFrame.remove();
+        store.mirrorCanSwitch = false;
+        store.mirrorState = null;
+      }
+    }
+    updateMirrorBadge(current());
     updateFullscreenBtn();
-  } else if (store.tab === 'carte') {
+    return;
+  }
+  live.hidden = true;
+  el.hidden = false;
+  if (store.tab === 'carte') {
     el.innerHTML = `<div class="tab grid-2">
       <div class="panel mapbox"><div class="maphead"><b id="map-title">Carte</b><span class="muted" id="map-sub"></span></div><div id="map-svg"></div>
-        <div class="legend"><span><i style="background:var(--gold)"></i>le bot</span><span><i style="background:var(--bad)"></i>groupe attaquable</span><span><i style="background:#77706a"></i>groupe ignoré</span><span><i style="background:rgba(230,176,74,.55)"></i>changement de carte</span><span><i style="background:#5a4026"></i>objet (arbre, minerai…)</span><span><i style="background:var(--obstacle)"></i>obstacle</span></div></div>
+        <div class="legend" id="map-legend"><span><i style="background:var(--gold)"></i>le bot</span><span><i style="background:var(--bad)"></i>groupe attaquable</span><span><i style="background:#77706a"></i>groupe ignoré</span><span><i style="background:rgba(230,176,74,.55)"></i>changement de carte</span><span><i style="background:#5a4026"></i>objet (arbre, minerai…)</span><span><i style="background:var(--obstacle)"></i>obstacle</span></div></div>
       <div class="tab">
         <div class="panel card"><h3>Groupes sur la carte <span class="muted" id="groups-meta"></span></h3><div class="groups" id="groups"></div></div>
         <div class="panel card"><h3>Trajet <span class="muted" id="route-meta"></span></h3><div class="route" id="route"></div>
-          <svg class="world" id="world" style="margin-top:12px"></svg><p class="hint">Touche une carte pour y envoyer le bot. Toute la carte du jeu et la zone de farm : onglet <a href="#" data-tab-go="monde">Monde</a>.</p></div>
+          <svg class="world" id="world" style="margin-top:12px"></svg><p class="hint" id="world-hint">Touche une carte pour y envoyer le bot. Toute la carte du jeu et la zone de farm : onglet <a href="#" data-tab-go="monde">Monde</a>.</p></div>
       </div></div>`;
+    $('#route').addEventListener('click', e => {
+      if (!e.target.closest('[data-route-toggle]')) return;
+      store.routeExpanded = !store.routeExpanded;
+      const b = current();
+      if (b?.state) updateRoute(b.state);
+    });
   } else if (store.tab === 'monde') {
     renderWorld(el);
   } else if (store.tab === 'atelier') {
@@ -293,10 +572,54 @@ function renderTab() {
   } else if (store.tab === 'combat') {
     el.innerHTML = `<div class="tab" id="fight-wrap"></div>`;
   } else if (store.tab === 'journal') {
-    el.innerHTML = `<div class="panel log" id="log"></div>`;
-    const log = $('#log');
-    log.innerHTML = (current()?.logs || []).map(logLine).join('');
-    log.scrollTop = log.scrollHeight;
+    const logFilters = [['all', 'Tout'], ['combat', 'Combats'], ['error', 'Erreurs'], ['hdv', 'HDV'], ['move', 'Trajets']];
+    el.innerHTML = `<div class="panel card log-panel">
+      <div class="log-toolbar">
+        <h3>Journal <span class="muted" id="log-count"></span></h3>
+        <div class="log-controls">
+          <div class="chips" id="log-filters" role="group" aria-label="Filtrer le journal">${logFilters.map(([id, label]) => `<button class="chip${store.logFilter === id ? ' on' : ''}" type="button" data-log-filter="${id}" aria-pressed="${store.logFilter === id}">${label}</button>`).join('')}</div>
+          <input class="log-search" id="log-search" type="search" placeholder="Rechercher…" aria-label="Rechercher dans le journal" value="${esc(store.logQuery)}">
+        </div>
+      </div>
+      <div class="log-wrap">
+        <div class="log" id="log"></div>
+        <button class="btn small log-bottom" id="log-bottom" type="button" hidden><span class="ms">south</span>Bas</button>
+      </div>
+    </div>`;
+    $('#log-filters').addEventListener('click', e => {
+      const chip = e.target.closest('[data-log-filter]');
+      if (!chip || chip.dataset.logFilter === store.logFilter) return;
+      store.logFilter = chip.dataset.logFilter;
+      $('#log-filters').querySelectorAll('.chip').forEach(c => {
+        const on = c === chip;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', String(on));
+      });
+      renderLogList();
+    });
+    $('#log-search').addEventListener('input', e => {
+      store.logQuery = e.target.value;
+      renderLogList();
+    });
+    $('#log-search').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && store.logQuery) {
+        e.preventDefault();
+        e.target.value = '';
+        store.logQuery = '';
+        renderLogList();
+      }
+    });
+    $('#log-bottom').addEventListener('click', () => {
+      const log = $('#log');
+      if (log) log.scrollTop = log.scrollHeight;
+      $('#log-bottom').hidden = true;
+    });
+    $('#log').addEventListener('scroll', () => {
+      const log = $('#log'), btn = $('#log-bottom');
+      if (!log || !btn) return;
+      btn.hidden = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    });
+    renderLogList();
   } else if (store.tab === 'bilan') {
     el.innerHTML = `<div class="tab"><div class="panel card"><h3>Cette session</h3><div class="tiles" id="tiles"></div></div>
       <div class="panel card"><h3>Sessions précédentes</h3><div class="scroll-x" id="history"><p class="muted">Chargement…</p></div></div></div>`;
@@ -305,13 +628,24 @@ function renderTab() {
     const filters = [['all', 'Tout'], ['sell', 'À vendre'], ['equip', 'Équipés'], ['heal', 'Soins'], ['keep', 'Gardés']];
     el.innerHTML = `<div class="tab grid-2">
       <div class="panel card"><h3>Sac <span class="muted" id="inv-meta"></span></h3>
-        <div class="chips" id="inv-filters">${filters.map(([id, label]) => `<button class="chip${store.invFilter === id ? ' on' : ''}" data-filter="${id}">${label}</button>`).join('')}</div>
-        <div class="items" id="items"><p class="muted">En attente de l'inventaire du bot…</p></div>
+        <div class="inv-toolbar">
+          <div class="chips" id="inv-filters" role="group" aria-label="Filtrer le sac">${filters.map(([id, label]) => `<button type="button" class="chip${store.invFilter === id ? ' on' : ''}" data-filter="${id}" aria-pressed="${store.invFilter === id}">${label}<span class="chip-n" data-fcount="${id}"></span></button>`).join('')}</div>
+          <div class="inv-controls">
+            <input class="inv-search" id="inv-search" type="search" placeholder="Rechercher un objet…" aria-label="Rechercher un objet dans le sac" value="${esc(store.invQuery)}">
+            <select class="inv-sort" id="inv-sort" aria-label="Trier le sac">
+              <option value="value"${store.invSort === 'value' ? ' selected' : ''}>Tri : valeur</option>
+              <option value="qty"${store.invSort === 'qty' ? ' selected' : ''}>Tri : quantité</option>
+              <option value="name"${store.invSort === 'name' ? ' selected' : ''}>Tri : nom</option>
+              <option value="level"${store.invSort === 'level' ? ' selected' : ''}>Tri : niveau</option>
+            </select>
+          </div>
+        </div>
+        <div class="items" id="items"><p class="muted items-empty">En attente de l'inventaire du bot…</p></div>
         <p class="hint">Touche un objet pour qu'il ne soit jamais vendu (ou pour le remettre en vente).</p></div>
       <div class="tab">
         <div class="panel card"><h3>Personnage <span class="muted" id="char-meta"></span></h3><div id="char"><p class="muted" style="margin:0">En attente…</p></div></div>
         <div class="panel card"><h3>Hôtel de vente <span class="muted" id="hdv-meta"></span></h3>
-          <div class="row"><button class="btn primary" data-action="sell" id="sell-btn"><span class="ms">sell</span>Vendre maintenant</button></div>
+          <div class="row"><button type="button" class="btn primary" data-action="sell" id="sell-btn"><span class="ms">sell</span>Vendre maintenant</button></div>
           <p class="hint" id="hdv-next"></p><div class="list compact" id="listings"></div></div>
         <div class="panel card"><h3>Ventes <span class="muted" id="sales-meta"></span></h3><div class="list compact" id="sales"></div></div>
       </div></div>`;
@@ -319,10 +653,41 @@ function renderTab() {
       const chip = e.target.closest('[data-filter]');
       if (!chip) return;
       store.invFilter = chip.dataset.filter;
-      $('#inv-filters').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === chip));
+      store.invLimit = 80;
+      $('#inv-filters').querySelectorAll('.chip').forEach(c => {
+        const on = c === chip;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-pressed', String(on));
+      });
+      updateInventory(current());
+    });
+    $('#inv-search').addEventListener('input', e => {
+      store.invQuery = e.target.value;
+      store.invLimit = 80;
+      updateInventory(current());
+    });
+    $('#inv-search').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && store.invQuery) {
+        e.preventDefault();
+        e.target.value = '';
+        store.invQuery = '';
+        store.invLimit = 80;
+        updateInventory(current());
+      }
+    });
+    $('#inv-sort').addEventListener('change', e => {
+      store.invSort = e.target.value;
+      store.invLimit = 80;
       updateInventory(current());
     });
     $('#items').addEventListener('click', e => {
+      const moreBtn = e.target.closest('[data-inv-more]');
+      if (moreBtn) {
+        const step = Number(moreBtn.dataset.invMore);
+        store.invLimit = step > 0 ? store.invLimit + step : 100000;
+        updateInventory(current());
+        return;
+      }
       const eqBtn = e.target.closest('[data-equip-guid]');
       if (eqBtn) {
         e.stopPropagation();
@@ -336,6 +701,14 @@ function renderTab() {
       }
       const card = e.target.closest('[data-template]');
       if (card) toggleKeep(Number(card.dataset.template));
+    });
+    $('#items').addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('button')) return;
+      const card = e.target.closest('[data-template]');
+      if (!card) return;
+      e.preventDefault();
+      toggleKeep(Number(card.dataset.template));
     });
     $('#char').addEventListener('click', e => {
       const unequipBtn = e.target.closest('[data-gear-action="unequip"]');
@@ -360,6 +733,7 @@ function renderTab() {
       }
     });
     updateInventory(current());
+    updateCharacter(current());
   } else if (store.tab === 'metiers') {
     renderJobs(el);
   } else if (store.tab === 'stuffs') {
@@ -376,14 +750,45 @@ function updateInventory(b) {
   const el = $('#items');
   if (!el || !b) return;
   const inv = b.inventory;
-  if (!inv) return;
-  const items = inv.items;
-  const value = items.reduce((v, it) => v + (it.sell ? it.unit * it.qty : 0), 0);
-  $('#inv-meta').textContent = `${items.length} objet(s) · ${items.filter(it => it.sell).length} à vendre · ~${kamas(value)}`;
+  if (!inv) {
+    $('#inv-meta').textContent = '';
+    $('#inv-filters')?.querySelectorAll('[data-fcount]').forEach(n => { n.textContent = ''; });
+    el.innerHTML = `<p class="muted items-empty">${b.meta.running ? 'En attente de l\'inventaire du bot…' : 'Inventaire indisponible (bot arrêté).'}</p>`;
+    $('#hdv-meta').textContent = '';
+    $('#listings').innerHTML = `<p class="muted" style="margin:0">${b.meta.running ? 'Aucune annonce pour l\'instant.' : 'Bot arrêté.'}</p>`;
+    $('#sales-meta').textContent = '';
+    $('#sales').innerHTML = `<p class="muted" style="margin:0">${b.meta.running ? 'Pas encore de vente.' : 'Aucune vente en session.'}</p>`;
+    updateMarketInfo(b);
+    return;
+  }
+  const items = inv.items || [];
+  const counts = {all: items.length, sell: 0, equip: 0, heal: 0, keep: 0};
+  let value = 0;
+  for (const it of items) {
+    if (it.sell) { counts.sell++; value += (it.unit || 0) * (it.qty || 1); }
+    if (it.pos !== -1) counts.equip++;
+    if (it.heal > 0) counts.heal++;
+    if (it.keep) counts.keep++;
+  }
+  $('#inv-filters')?.querySelectorAll('[data-fcount]').forEach(n => {
+    const c = counts[n.dataset.fcount] ?? 0;
+    n.textContent = c ? ` ${fmt(c)}` : '';
+  });
+  $('#inv-meta').textContent = `${fmt(items.length)} objet(s) · ${fmt(counts.sell)} à vendre · ~${kamas(value)}`;
   const pick = {all: () => true, sell: it => it.sell, equip: it => it.pos !== -1, heal: it => it.heal > 0, keep: it => it.keep}[store.invFilter] || (() => true);
-  const shown = items.filter(pick).sort((a, c) => (c.pos !== -1) - (a.pos !== -1) || c.unit * c.qty - a.unit * a.qty);
+  const q = (store.invQuery || '').trim().toLowerCase();
+  const sortFns = {
+    value: (a, c) => (c.pos !== -1) - (a.pos !== -1) || (c.unit || 0) * (c.qty || 1) - (a.unit || 0) * (a.qty || 1),
+    qty: (a, c) => (c.qty || 0) - (a.qty || 0) || (c.unit || 0) - (a.unit || 0),
+    name: (a, c) => String(a.name || '').localeCompare(String(c.name || ''), 'fr'),
+    level: (a, c) => (c.level || 0) - (a.level || 0) || String(a.name || '').localeCompare(String(c.name || ''), 'fr'),
+  };
+  const sorter = sortFns[store.invSort] || sortFns.value;
+  const shown = items.filter(it => pick(it) && (!q || String(it.name || '').toLowerCase().includes(q) || String(store.types[it.type] || '').toLowerCase().includes(q))).sort(sorter);
   const EQUIPPABLE_TYPES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21, 22, 23, 81, 82, 114]);
-  el.innerHTML = shown.length ? shown.map(it => {
+  const visible = shown.slice(0, store.invLimit);
+  const rest = shown.length - visible.length;
+  el.innerHTML = visible.length ? visible.map((it, idx) => {
     const icon = itemIcon(it.template), tags = [];
     if (it.pos !== -1) tags.push('<span class="tag eq">équipé</span>');
     if (it.heal) tags.push(`<span class="tag heal">soin +${Math.round(it.heal)}</span>`);
@@ -392,10 +797,11 @@ function updateInventory(b) {
     if (it.keep) tags.push('<span class="tag keep">gardé</span>');
     else if (it.sell) tags.push('<span class="tag sell">à vendre</span>');
     const equippable = it.pos === -1 && EQUIPPABLE_TYPES.has(Number(it.type));
-    return `<button class="item${it.keep ? ' kept' : ''}" data-template="${it.template}" data-guid="${it.guid}" title="${esc(`${it.name} — ${store.types[it.type] || ''} niveau ${it.level ?? '?'}`)}">
-      <span class="ico">${icon ? `<img src="${icon}" alt="" loading="lazy">` : '<span class="ms">inventory_2</span>'}${it.qty > 1 ? `<b class="qty">${fmt(it.qty)}</b>` : ''}</span>
-      <span class="iname">${esc(it.name)}</span><span class="iprice">${it.unit ? kamas(it.unit * it.qty) : ''}</span><span class="tags">${tags.join('')}${equippable ? `<span class="tag eq-btn" data-equip-guid="${it.guid}"><span class="ms" style="font-size:12px;vertical-align:-1px">checkroom</span>Équiper</span>` : ''}</span></button>`;
-  }).join('') : '<p class="muted" style="margin:0">Rien ici.</p>';
+    return `<div class="item${it.keep ? ' kept' : ''}" role="button" tabindex="0" data-template="${it.template}" data-guid="${it.guid}" title="${esc(`${it.name} — ${store.types[it.type] || ''} niveau ${it.level ?? '?'}`)}">
+      <span class="ico">${icon ? `<img src="${icon}" alt=""${idx >= 15 ? ' loading="lazy"' : ''}>` : '<span class="ms">inventory_2</span>'}${it.qty > 1 ? `<b class="qty">${fmt(it.qty)}</b>` : ''}</span>
+      <span class="iname">${esc(it.name)}</span><span class="iprice">${it.unit ? kamas(it.unit * it.qty) : ''}</span><span class="tags">${tags.join('')}${equippable ? `<button type="button" class="tag eq-btn" data-equip-guid="${it.guid}"><span class="ms" style="font-size:12px;vertical-align:-1px">checkroom</span>Équiper</button>` : ''}</span></div>`;
+  }).join('') + (rest > 0 ? `<div class="items-more"><span class="muted small">Affichage de ${fmt(visible.length)} sur ${fmt(shown.length)} objet(s)</span><div class="row" style="gap:6px"><button type="button" class="btn small" data-inv-more="80"><span class="ms">expand_more</span>Afficher +${fmt(Math.min(80, rest))}</button>${rest > 80 ? `<button type="button" class="btn small" data-inv-more="0">Tout afficher (${fmt(shown.length)})</button>` : ''}</div></div>` : '')
+    : `<p class="muted items-empty">${q ? `Aucun objet correspondant à « ${esc(store.invQuery.trim())} ».` : 'Rien ici.'}</p>`;
   const listings = inv.listings || [];
   $('#hdv-meta').textContent = inv.max ? `${listings.length}/${inv.max} annonces · taxe ${inv.tax} %` : '';
   $('#listings').innerHTML = listings.length ? listings.slice(-60).reverse().map(l => `<div class="item-row">${itemIcon(l.template) ? `<img src="${itemIcon(l.template)}" alt="">` : ''}<span>${esc(l.name)}${l.lot > 1 ? ` <span class="muted">×${l.lot}</span>` : ''}</span><b>${kamas(l.price)}</b></div>`).join('')
@@ -410,7 +816,16 @@ const SLOT_LABELS = {0: 'Amulette', 1: 'Arme', 2: 'Anneau', 4: 'Anneau', 3: 'Cei
 const STAT_LABELS = {force: 'Force', intelligence: 'Intelligence', chance: 'Chance', agilite: 'Agilité', vitalite: 'Vitalité', sagesse: 'Sagesse'};
 function updateCharacter(b) {
   const el = $('#char'), c = sheetOf(b?.state);
-  if (!el || !c) return;
+  if (!el) return;
+  if (!c) {
+    const emptyKey = b?.meta.running ? 'waiting' : 'stopped';
+    if (el.dataset.key !== emptyKey) {
+      el.dataset.key = emptyKey;
+      $('#char-meta').textContent = '';
+      el.innerHTML = `<p class="muted" style="margin:0">${b?.meta.running ? 'En attente de la fiche du personnage…' : 'Fiche indisponible (bot arrêté).'}</p>`;
+    }
+    return;
+  }
   const key = JSON.stringify([c.capital, c.spellPts, c.build, c.stats, c.spells.map(s => [s.level, s.used]), c.equipment.map(e => [e.template, e.guid, e.locked])]);
   if (el.dataset.key === key) return;
   el.dataset.key = key;
@@ -419,9 +834,9 @@ function updateCharacter(b) {
   const slots = [6, 0, 7, 1, 2, 15, 3, 4, 5, 8];
   el.innerHTML = `<div class="gear">${slots.map(s => { const e = worn.get(s), icon = e && itemIcon(e.template);
       return `<div class="slot${e ? ' on' : ''}${e?.locked ? ' locked' : ''}" data-gear-slot="${s}" ${e ? `data-guid="${e.guid}" data-locked="${e.locked ? 1 : 0}"` : ''} title="${esc(e ? `${SLOT_LABELS[s]} : ${e.name}${e.locked ? ' (verrouillé)' : ''}` : `${SLOT_LABELS[s]} : vide`)}">
-        ${icon ? `<img src="${icon}" alt="">` : `<span>${SLOT_LABELS[s]}</span>`}
-        ${e ? `<span class="lock-ico ms" data-gear-action="lock" title="${e.locked ? 'Déverrouiller' : 'Verrouiller'}">${e.locked ? 'lock' : 'lock_open'}</span>
-               <span class="del-ico ms" data-gear-action="unequip" title="Déséquiper">close</span>` : ''}
+        ${icon ? `<img src="${icon}" alt="">` : `<span class="slot-lbl">${SLOT_LABELS[s]}</span>`}
+        ${e ? `<button type="button" class="slot-act lock-ico ms" data-gear-action="lock" aria-label="${e.locked ? 'Déverrouiller' : 'Verrouiller'} ${SLOT_LABELS[s]}" title="${e.locked ? 'Déverrouiller' : 'Verrouiller'}">${e.locked ? 'lock' : 'lock_open'}</button>
+               <button type="button" class="slot-act del-ico ms" data-gear-action="unequip" aria-label="Déséquiper ${SLOT_LABELS[s]}" title="Déséquiper">close</button>` : ''}
       </div>`; }).join('')}</div>
     <div class="caracs">${Object.entries(STAT_LABELS).map(([k, label]) => `<div class="${k === c.build ? 'main' : ''}"><span>${label}</span><b>${fmt(c.stats[k])}</b></div>`).join('')}
       <div><span>PA / PM</span><b>${c.stats.ap} / ${c.stats.mp}</b></div><div><span>Portée</span><b>+${fmt(c.stats.range)}</b></div><div><span>Dommages</span><b>+${fmt(c.stats.damage)}</b></div></div>
@@ -431,8 +846,12 @@ function updateMarketInfo(b) {
   const el = $('#hdv-next');
   if (!el) return;
   const m = b.state?.market, o = b.state?.options || {};
-  const last = m?.last ? `Dernier passage ${clock(m.last.time)} : ${m.last.listed} lot(s), ${kamas(m.last.total)} (taxe ${kamas(m.last.taxes)}). ` : '';
-  el.textContent = last + (m?.requested ? 'Vente demandée.' : o.autoSell ? `Vente automatique dans ${m?.nextSell ?? '?'} combat(s).` : 'Vente automatique désactivée (onglet Réglages).');
+  if (!b.meta.running && !m?.last) {
+    el.textContent = 'Lance le bot pour vendre à l\'hôtel de vente.';
+  } else {
+    const last = m?.last ? `Dernier passage ${clock(m.last.time)} : ${m.last.listed} lot(s), ${kamas(m.last.total)} (taxe ${kamas(m.last.taxes)}). ` : '';
+    el.textContent = last + (m?.requested ? 'Vente demandée.' : o.autoSell ? `Vente automatique dans ${m?.nextSell ?? '?'} combat(s).` : 'Vente automatique désactivée (onglet Réglages).');
+  }
   const btn = $('#sell-btn');
   if (btn) btn.disabled = !b.meta.running || !!m?.requested;
 }
@@ -450,7 +869,19 @@ async function toggleKeep(template) {
 
 $('#detail').addEventListener('click', e => {
   const tab = e.target.closest('[data-tab]');
-  if (tab) { store.tab = tab.dataset.tab; $('#tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === store.tab)); tab.scrollIntoView?.({block: 'nearest', inline: 'nearest'}); renderTab(); updateDetail(); if (store.tab === 'equipe' || store.tab === 'combat') refreshTeam(current()); return; }
+  if (tab) {
+    store.tab = tab.dataset.tab;
+    $('#tabs').querySelectorAll('button').forEach(x => {
+      const on = x.dataset.tab === store.tab;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-selected', String(on));
+    });
+    tab.scrollIntoView?.({block: 'nearest', inline: 'nearest'});
+    renderTab();
+    updateDetail();
+    if (store.tab === 'equipe' || store.tab === 'combat') refreshTeam(current());
+    return;
+  }
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action) doAction(action, e.target.closest('[data-action]'));
 });
@@ -459,6 +890,7 @@ async function doAction(action, el) {
   const b = current();
   try {
     if (action === 'toggle-fullscreen') return toggleLiveFullscreen();
+    if (action === 'reload-mirror') return reloadLiveClient();
     if (action === 'new') return openNew();
     if (!b) return;
     if (action === 'relaunch') {
@@ -474,7 +906,7 @@ async function doAction(action, el) {
 }
 
 /** The box that goes full screen: the live view (Direct) or the world map (Monde), whichever tab is open. */
-const fsBox = () => $('#wm-box') || $('#live-box');
+const fsBox = () => (store.tab === 'monde' ? $('#wm-box') : store.tab === 'direct' ? $('#live-box') : null);
 function isLiveFullscreen() {
   const box = fsBox();
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
@@ -512,7 +944,7 @@ async function toggleLiveFullscreen() {
 }
 
 function updateFullscreenBtn() {
-  const btn = $('#live-fs-btn') || $('#wm-fs-btn');
+  const btn = store.tab === 'monde' ? $('#wm-fs-btn') : store.tab === 'direct' ? $('#live-fs-btn') : null;
   if (!btn) return;
   const inFs = isLiveFullscreen();
   const icon = btn.querySelector('.ms');
@@ -543,17 +975,35 @@ $('#detail').addEventListener('dblclick', e => {
 });
 
 window.addEventListener('keydown', e => {
-  if (e.target.matches('input, textarea, select')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.matches('input, textarea, select') || e.target.isContentEditable) return;
+  if (document.querySelector('dialog[open]')) return;
   if ((e.key === 'f' || e.key === 'F') && (store.tab === 'direct' || store.tab === 'monde')) {
     e.preventDefault();
     toggleLiveFullscreen();
+  } else if ((e.key === 'r' || e.key === 'R') && store.tab === 'direct' && CAN_MIRROR && store.liveMode !== 'schema') {
+    e.preventDefault();
+    reloadLiveClient();
   } else if (e.key === 'Escape' && isLiveFullscreen()) {
     toggleLiveFullscreen();
   }
 });
 
 window.addEventListener('message', e => {
-  if (e.data?.type === 'toggle-fullscreen' || e.data?.action === 'toggle-fullscreen') {
+  if (e.origin !== location.origin) return;
+  if (e.data?.type === 'mirror-ack') {
+    store.mirrorCanSwitch = true;
+    const b = current(), iframe = $('#live-client');
+    if (b && iframe && iframe.dataset.bot === b.meta.key) return;
+    if (b && iframe) syncLiveClient(b);
+  } else if (e.data?.type === 'mirror-status') {
+    const b = current();
+    if (e.data.bot && b && e.data.bot !== b.meta.key) return;
+    store.mirrorState = {status: e.data.status || 'loading', text: e.data.text || '', bot: e.data.bot || b?.meta.key || null};
+    updateMirrorBadge(b);
+  } else if (e.data?.type === 'reload-mirror' && store.tab === 'direct' && CAN_MIRROR && store.liveMode !== 'schema') {
+    reloadLiveClient();
+  } else if (e.data?.type === 'toggle-fullscreen' || e.data?.action === 'toggle-fullscreen') {
     toggleLiveFullscreen();
   } else if (e.data?.type === 'exit-fullscreen' && isLiveFullscreen()) {
     toggleLiveFullscreen();
@@ -569,7 +1019,7 @@ async function sendGoto(target) {
 function updateDetail() {
   const b = current();
   if (!b) { if (store.bots.size) render(); return; }
-  if (!$('#hero')) return renderDetail();
+  if (!$('#hero') || $('#hero').hidden) return renderDetail();
   updateHero(b);
   const fightBadge = $('[data-badge="combat"]');
   if (fightBadge) { fightBadge.hidden = !b.state?.fight; fightBadge.textContent = '!'; }
@@ -587,7 +1037,7 @@ function updateDetail() {
 }
 
 function updateHero(b) {
-  const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx), running = b.meta.running;
+  const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx, s), running = b.meta.running;
   const controls = running
     ? `${s.paused ? '<button class="btn" data-action="resume"><span class="ms">play_arrow</span>Reprendre</button>' : '<button class="btn" data-action="pause"><span class="ms">pause</span>Pause</button>'}
        <button class="btn danger" data-action="stop" ${s.stopRequested ? 'disabled' : ''}><span class="ms">stop</span>${s.stopRequested ? 'Arrêt en cours…' : 'Arrêter'}</button>`
@@ -634,7 +1084,7 @@ const STYLE_NAMES = {offensif: 'offensif', prudent: 'prudent', distance: 'à dis
 let liveFrame = 0;
 
 function liveTokens(s, f) {
-  const [cls, sex] = classOf(s.gfx);
+  const [cls, sex] = classOf(s.gfx, s);
   if (f) {
     return f.fighters.filter(x => x.cell >= 0 && !(x.dead && f.started)).map(x => ({
       id: `f${x.id}`, img: x.me ? classIcon(cls, sex) : x.classId ? classIcon(x.classId, x.sex) : monsterImg(x.template), label: x.me ? '★' : (x.name || '?').slice(0, 1),
@@ -713,7 +1163,7 @@ function liveTick() {
     if (!still) busy = true;
     el.setAttribute('transform', `translate(${x.toFixed(1)},${(y - 6).toFixed(1)})`);
   }
-  if (busy || store.tab === 'direct') liveFrame = requestAnimationFrame(liveTick);
+  if (busy || (store.tab === 'direct' && store.liveMode === 'schema')) liveFrame = requestAnimationFrame(liveTick);
 }
 
 /** The plan of its turn drawn on the grid: where it goes (dashed) and what it aims at. */
@@ -743,28 +1193,33 @@ async function updateLive(b) {
   const s = b.state;
   const f = s?.fight || null;
   const turnOf = f?.fighters.find(x => x.id === f.current);
+  const botPill = $('#live-bot-pill');
+  if (botPill) botPill.textContent = nameOf(b);
   if (s?.map) {
     $('#live-title').textContent = `[${s.map.x},${s.map.y}]`;
     $('#live-sub').textContent = f
-      ? (f.started ? `combat · tour ${f.turn}${turnOf ? ` · au tour de ${turnOf.me ? 'du bot' : turnOf.name}` : ''}` : 'placement')
+      ? (f.started ? `combat · tour ${f.turn}${turnOf ? (turnOf.me ? ' · au tour du bot' : ` · au tour de ${turnOf.name}`) : ''}` : 'placement')
       : `carte ${s.map.id} · ${s.groups.length} groupe(s)`;
+  } else {
+    $('#live-title').textContent = 'Direct';
+    $('#live-sub').textContent = b.meta.running ? 'connexion…' : 'arrêté';
   }
   const cap = $('#live-caption');
   if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
-  if (store.liveMode !== 'schema') {
-    const wrap = $('#live-client-wrap'), iframe = $('#live-client');
-    if (wrap && (!iframe || iframe.dataset.bot !== b.meta.key)) {
-      wrap.innerHTML = `<iframe id="live-client" class="live-client" src="/mirror/view.html?bot=${encodeURIComponent(b.meta.key)}" data-bot="${esc(b.meta.key)}" allow="autoplay"></iframe>`;
-    }
+  updateMirrorBadge(b);
+  if (CAN_MIRROR && store.liveMode !== 'schema') {
+    syncLiveClient(b);
+    updateFullscreenBtn();
     return;
   }
   if (!s?.map) { host.innerHTML = `<p class="muted" style="padding:40px;text-align:center">${b.meta.running ? 'En attente du bot…' : 'Bot arrêté.'}</p>`; store.drawn = {}; return; }
   const map = await getMap(s.map.id);
-  if (!map || current() !== b || !$('#live-svg')) return;
+  const curHost = $('#live-svg');
+  if (!map || current() !== b || !curHost) return;
   const key = `${map.id}:${f ? `f${f.started ? 'g' : 'p'}` : 'r'}`;
-  const fresh = store.drawn[host.id] !== key;
-  const over = ensureSvg(host, map, key, cellsLayer(map, {fight: !!f, places: f && !f.started ? f.places : null}));
-  const svg = host.querySelector('svg');
+  const fresh = store.drawn[curHost.id] !== key || !curHost.querySelector('svg');
+  const over = ensureSvg(curHost, map, key, cellsLayer(map, {fight: !!f, places: f && !f.started ? f.places : null}));
+  const svg = curHost.querySelector('svg');
   if (fresh) {
     svg.classList.remove('enter'); void svg.getBoundingClientRect(); svg.classList.add('enter');
   }
@@ -781,7 +1236,7 @@ async function updateLive(b) {
   const els = new Map([...over.querySelectorAll('[data-tok]')].map(el => [el.dataset.tok, el]));
   store.live = {layer: over, map, tokens, els, skew: s.now ? Date.now() - s.now : 0};
   if (!liveFrame) liveFrame = requestAnimationFrame(liveTick);
-  if (f) setFx(host, map, f);
+  if (f) setFx(curHost, map, f);
   if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
   updateFullscreenBtn();
 }
@@ -955,7 +1410,10 @@ const SVG_DEFS = `
 `;
 
 function ensureSvg(host, map, key, layer) {
-  if (store.drawn[host.id] === key) return host.querySelector('.over');
+  if (store.drawn[host.id] === key) {
+    const existing = host.querySelector('.over');
+    if (existing) return existing;
+  }
   host.innerHTML = `<svg viewBox="${-CW / 2} ${-CH} ${map.width * CW + CW} ${map.height * CH + CH * 1.5}" preserveAspectRatio="xMidYMid meet">
     ${SVG_DEFS}
     <g class="cells">${layer}</g>
@@ -1027,9 +1485,10 @@ function drawFx() {
           const spellO = Math.max(0, 1 - age / 1250);
           const floatUp = Math.min(22, age / 40);
           const textY = y1 - 42 - floatUp;
+          const sw = Math.max(76, fx.spell.length * 6.8 + 18);
           html += `<g class="fx-spell-tag ${side}" transform="translate(${x1},${textY.toFixed(1)})" opacity="${spellO.toFixed(2)}">
-            <rect class="fx-spell-bg ${side}" x="-50" y="-12" width="100" height="20" rx="10"/>
-            <text class="fx-spell ${side}" y="3">${esc(fx.spell)}</text>
+            <rect class="fx-spell-bg ${side}" x="${(-sw / 2).toFixed(1)}" y="-10" width="${sw.toFixed(1)}" height="20" rx="10"/>
+            <text class="fx-spell ${side}" y="0">${esc(fx.spell)}</text>
           </g>`;
         }
       } else if (fx.kind === 'death' && age < 1900) {
@@ -1067,13 +1526,42 @@ async function updateMap(b) {
   const s = b.state;
   const host = $('#map-svg');
   if (!host) return;
-  if (!s?.map) { host.innerHTML = '<p class="muted" style="padding:30px;text-align:center">En attente de la carte…</p>'; store.drawn = {}; return; }
-  const map = await getMap(s.map.id);
-  if (!map || current() !== b || !$('#map-svg')) return;
+  const worldEl = $('#world'), worldHint = $('#world-hint');
+  if (!s?.map) {
+    host.innerHTML = `<p class="muted" style="padding:30px;text-align:center">${b.meta.running ? 'En attente de la carte…' : 'Bot arrêté.'}</p>`;
+    const gr = $('#groups');
+    if (gr) gr.innerHTML = `<p class="muted" style="margin:0">${b.meta.running ? 'En attente de la carte…' : 'Aucun groupe (bot arrêté).'}</p>`;
+    const rt = $('#route');
+    if (rt) rt.innerHTML = `<p class="muted" style="padding:18px 10px;text-align:center;margin:0">${b.meta.running ? 'En attente de position…' : 'Lance le bot pour afficher sa position.'}</p>`;
+    if (worldEl) worldEl.hidden = true;
+    if (worldHint) worldHint.hidden = true;
+    store.drawn = {};
+    return;
+  }
+  if (worldEl) worldEl.hidden = false;
+  if (worldHint) worldHint.hidden = false;
   const inFight = !!s.fight;
   $('#map-title').textContent = `[${s.map.x},${s.map.y}]`;
   $('#map-sub').textContent = `carte ${s.map.id}${inFight ? ' · combat en cours' : ` · ${s.groups.length} groupe(s)`}`;
-  const over = ensureSvg(host, map, `${map.id}:${inFight ? 'f' : 'r'}`, cellsLayer(map, {fight: inFight}));
+  const legend = $('#map-legend');
+  if (legend) {
+    const mode = inFight ? 'fight' : 'roam';
+    if (legend.dataset.mode !== mode) {
+      legend.dataset.mode = mode;
+      legend.innerHTML = inFight
+        ? '<span><i style="background:var(--team0)"></i>mon équipe</span><span><i style="background:var(--team1)"></i>ennemis</span><span><i style="background:transparent;border:2px dashed var(--text)"></i>tour actif</span><span><i style="background:var(--obstacle)"></i>obstacle</span>'
+        : '<span><i style="background:var(--gold)"></i>le bot</span><span><i style="background:var(--bad)"></i>groupe attaquable</span><span><i style="background:#77706a"></i>groupe ignoré</span><span><i style="background:rgba(230,176,74,.55)"></i>changement de carte</span><span><i style="background:#5a4026"></i>objet (arbre, minerai…)</span><span><i style="background:var(--obstacle)"></i>obstacle</span>';
+    }
+  }
+  updateGroups(s);
+  updateRoute(s);
+  if (!host.querySelector('svg')) {
+    host.innerHTML = '<p class="muted" style="padding:30px;text-align:center">Chargement de la carte…</p>';
+  }
+  const map = await getMap(s.map.id);
+  const curHost = $('#map-svg');
+  if (!map || current() !== b || !curHost) return;
+  const over = ensureSvg(curHost, map, `${map.id}:${inFight ? 'f' : 'r'}`, cellsLayer(map, {fight: inFight}));
   let html = '';
   if (inFight) html = fightTokens(map, s.fight);
   else {
@@ -1082,9 +1570,7 @@ async function updateMap(b) {
     html += token(map, s.cell, 'me', undefined, nameOf(b), '<circle class="halo" r="11"/><circle class="core" r="9"/>');
   }
   over.innerHTML = html;
-  if (inFight) setFx(host, map, s.fight);
-  updateGroups(s);
-  updateRoute(s);
+  if (inFight) setFx(curHost, map, s.fight);
 }
 
 function updateGroups(s) {
@@ -1095,8 +1581,8 @@ function updateGroups(s) {
   const groups = [...s.groups].sort((a, b) => (b.attackable - a.attackable) || (a.total - b.total));
   el.innerHTML = groups.map(g => `<div class="group-row" title="${esc(g.names.map((n, i) => `${n} ${g.levels[i]}`).join(', '))}">
       <div class="mobs">${g.monsters.slice(0, 3).map(m => (monsterImg(m) ? `<img src="${monsterImg(m)}" alt="" loading="lazy">` : '')).join('')}${g.monsters.length > 3 ? `<b>+${g.monsters.length - 3}</b>` : ''}</div>
-      <div class="names">${esc(g.names.map((n, i) => `${n} ${g.levels[i]}`).join(', '))}</div>
       <span class="pill ${g.attackable ? 'st-chasse' : 'st-arrete'}">${g.attackable ? 'à sa mesure' : 'ignoré'}</span>
+      <div class="names">${esc(g.names.map((n, i) => `${n} ${g.levels[i]}`).join(', '))}</div>
       <div class="ginfo">niveau total ${g.total}${g.verdict ? ` · ${esc(g.verdict)}` : ''}</div>
     </div>`).join('');
 }
@@ -1106,9 +1592,25 @@ async function updateRoute(s) {
   if (!el) return;
   const route = s.route || [];
   $('#route-meta').textContent = route.length ? `${route.length} changement(s) de carte` : '';
-  el.innerHTML = route.length
-    ? route.map((m, i) => `<span class="${i === route.length - 1 ? 'target' : ''}">${m.x !== undefined ? `[${m.x},${m.y}]` : m.id}</span>`).join('') + (s.target && !s.goal ? `<p class="hint" style="width:100%">Chasse visée : ${esc(s.target.names.join(', '))}${s.target.level ? ` (niveau ~${s.target.level})` : ''}</p>` : '')
-    : `<p class="muted" style="margin:0">${s.goal ? 'Calcul du trajet…' : 'Il chasse sur cette carte.'}</p>`;
+  const hopChip = (m, isLast) => `<span class="${isLast ? 'target' : ''}">${m.x !== undefined ? `[${m.x},${m.y}]` : m.id}</span>`;
+  let routeHtml = '';
+  if (route.length) {
+    if (route.length > 12 && !store.routeExpanded) {
+      const head = route.slice(0, 5).map(m => hopChip(m, false)).join('');
+      const tail = route.slice(-4).map((m, i, a) => hopChip(m, i === a.length - 1)).join('');
+      const hiddenCount = route.length - 9;
+      routeHtml = `${head}<button type="button" class="route-more" data-route-toggle aria-expanded="false">… +${hiddenCount} étapes</button>${tail}`;
+    } else {
+      routeHtml = route.map((m, i) => hopChip(m, i === route.length - 1)).join('')
+        + (route.length > 12 ? '<button type="button" class="route-more" data-route-toggle aria-expanded="true">Réduire</button>' : '');
+    }
+    if (s.target && !s.goal) {
+      routeHtml += `<p class="hint" style="width:100%">Chasse visée : ${esc(s.target.names.join(', '))}${s.target.level ? ` (niveau ~${s.target.level})` : ''}</p>`;
+    }
+  } else {
+    routeHtml = `<p class="muted" style="margin:0">${s.goal ? 'Calcul du trajet…' : 'Il chasse sur cette carte.'}</p>`;
+  }
+  el.innerHTML = routeHtml;
   const svg = $('#world');
   if (!svg || !s.map) return;
   const key = `${s.map.id}`;
@@ -1615,18 +2117,19 @@ async function updateFight(b) {
     store.drawn = {fightWrap: 'fight'};
   }
   const map = s.map && await getMap(s.map.id);
-  if (!map || !$('#fight-svg')) return;
+  const curHost = $('#fight-svg');
+  if (!map || current() !== b || !curHost) return;
   const placing = !f.started && f.places;
   const turnOf = f.fighters.find(x => x.id === f.current);
   const STYLE = {offensif: 'offensif', prudent: 'prudent', distance: 'à distance'};
   $('#fight-sub').textContent = placing ? 'placement' : `tour ${f.turn}${turnOf ? ` · au tour de ${turnOf.me ? 'du bot' : turnOf.name}` : ''}${f.style ? ` · style ${STYLE[f.style] || f.style}` : ''}`;
-  const over = ensureSvg($('#fight-svg'), map, `${map.id}:fight:${placing ? 'p' : 'g'}`, cellsLayer(map, {fight: true, places: placing ? f.places : null}));
+  const over = ensureSvg(curHost, map, `${map.id}:fight:${placing ? 'p' : 'g'}`, cellsLayer(map, {fight: true, places: placing ? f.places : null}));
   over.innerHTML = fightTokens(map, f);
-  setFx($('#fight-svg'), map, f);
+  setFx(curHost, map, f);
   const mine = f.myTeam;
   const fighters = [...f.fighters].sort((a, c) => (a.team === mine ? 0 : 1) - (c.team === mine ? 0 : 1) || a.dead - c.dead);
   $('#fighters').innerHTML = fighters.map(x => {
-    const [cls, sex] = x.me ? classOf(s.gfx) : [null, 0];
+    const [cls, sex] = x.me ? classOf(s.gfx, s) : [null, 0];
     const img = x.me ? classIcon(cls, sex) : x.classId ? classIcon(x.classId, x.sex) : monsterImg(x.template);
     return `<div class="fighter${f.current === x.id ? ' turn' : ''}${x.dead ? ' dead' : ''}">
       ${img ? `<img src="${img}" alt="">` : '<span class="avatar" style="width:38px;height:38px"><span class="ms">person</span></span>'}
@@ -1647,7 +2150,7 @@ const JOB_STATUS = {ok: 'ok', 'à apprendre': 'à apprendre (.metier)', 'à mont
 // whole crafts the budget buys at the auction house, and what is hunted for (monsters, fights, hours) — said before the
 // launch, so that a budget never looks like it pays for more than it does.
 const hoursText = h => (h >= 48 ? `${fmt(Math.round(h))} h (${fmt(Math.round(h / 24))} jours de farm sans arrêt)` : h >= 1.5 ? `${String(Math.round(h * 10) / 10).replace('.', ',')} h` : `${Math.max(1, Math.round(h * 60))} min`);
-const HOW_STEP = {sac: 'sac', hdv: 'HDV', farm: 'farm'};
+const HOW_STEP = {sac: 'sac', hdv: 'HDV', farm: 'farm', sous: 'sous-recette d\'un autre métier', 'prérequis': 'autre métier à monter d\'abord'};
 function trainLine(j) {
   const t = j.train;
   if (!t) return '';
@@ -1660,7 +2163,7 @@ function trainLine(j) {
   const stuck = t.ok ? '' : `<p class="cr-train bad"><span class="ms">block</span>Elle se bloque au niveau ${t.stuck} : ensuite, aucune recette de ${esc(j.name)} n'est à sa portée (rien de complet à l'HDV dans le budget, et les ressources tombent de monstres trop forts ou hors d'atteinte pour lui).</p>`;
   const all = t.allHdv ? `<p class="muted small">Tout acheter à l'HDV coûterait environ ${kamas(t.allHdv.cost)} aux prix les plus bas d'aujourd'hui${t.allHdv.ok ? '' : ' (pour la partie qui a un prix)'} — le stock en vente ne suffit pas.</p>` : '';
   return `<div class="cr-train"><p><span class="ms">trending_up</span><b>Montée de ${esc(j.name)} ${j.level || 1} → ${j.levelNeeded} : environ ${fmt(t.crafts)} fabrications.</b></p>
-    <ul class="cr-ways">${rows.join('')}</ul>${stuck}
+    <ul class="cr-ways">${rows.join('')}</ul>${stuck}${t.shopsWay ? `<p class="cr-train"><span class="ms">storefront</span><b>Avec une limite d'environ ${kamas(t.shopsWay.cost)}</b> pour les produits que vendent les PNJ (sel, huile, poudre… de 1 à 10 kamas l'un), la filière normale du métier s'ouvre : niveau ${t.shopsWay.ok ? j.levelNeeded : t.shopsWay.stuck} en environ <b>${hoursText(t.shopsWay.hours)}</b> de chasse au lieu de ${hoursText(t.hours)}${t.ok ? '' : ` pour le seul niveau ${t.stuck}`}.</p>` : ''}
     ${steps ? `<p class="muted small">Dans l'ordre : ${steps}.</p>` : ''}${all}</div>`;
 }
 /** What the launch button and the notice above it say: the truth of the plan (impossible, blocked, hunting hours). */
@@ -1902,6 +2405,11 @@ const GATHER_JOBS = new Set([2, 24, 26, 28, 36]); // jobs that go up by gatherin
 const jobPct = (lvl, xp, max, min) => (lvl >= 100 ? 100 : Number.isFinite(xp) && max > min ? Math.max(0, Math.min(100, (xp - min) / (max - min) * 100)) : 0);
 async function renderJobs(el) {
   const b = current();
+  if (store.jobBotKey !== (b?.meta.key || null)) {
+    store.jobBotKey = b?.meta.key || null;
+    store.jobPick = null;
+    store.jobRes = null;
+  }
   store.craftItems ||= await api('/api/craft/items').catch(x => { toast(x.message, true); return null; });
   store.jobPick ??= null;
   el.innerHTML = `<div class="tab grid-2">
@@ -1922,17 +2430,17 @@ async function renderJobs(el) {
         <h3 id="jb-title">Monter un métier en priorité</h3>
         <form id="jb-form" class="jb-form">
           <label>Métier<select id="jb-job" class="field"></select></label>
-          <div class="row" style="gap:8px" id="jb-res-box" hidden>
-            <label style="flex:1.6">Ressource à récolter<select id="jb-res" class="field"></select></label>
-            <label style="flex:1" id="jb-qty-box" hidden>Quantité<input id="jb-qty" class="field" type="number" min="0" step="100" placeholder="sans arrêt" title="Vide ou 0 : il récolte sans arrêt"></label>
+          <div class="row jb-row-fields" id="jb-res-box" hidden>
+            <label style="flex:1.6;min-width:160px">Ressource à récolter<select id="jb-res" class="field"></select></label>
+            <label style="flex:1;min-width:110px" id="jb-qty-box" hidden>Quantité<input id="jb-qty" class="field" type="number" min="0" step="100" placeholder="sans arrêt" title="Vide ou 0 : il récolte sans arrêt"></label>
           </div>
-          <div class="row" style="gap:8px">
-            <label style="flex:1">Niveau visé<input id="jb-target" class="field" type="number" min="2" max="100" value="100"></label>
-            <label style="flex:1.4" id="jb-budget-box">Kamas max à l'HDV<input id="jb-budget" class="field" type="number" min="0" step="1000" value="${Number(store.jobBudget ?? 0)}"></label>
+          <div class="row jb-row-fields">
+            <label style="flex:1;min-width:110px">Niveau visé<input id="jb-target" class="field" type="number" min="2" max="100" value="100"></label>
+            <label style="flex:1.4;min-width:140px" id="jb-budget-box">Kamas max à l'HDV<input id="jb-budget" class="field" type="number" min="0" step="1000" value="${Number(store.jobBudget ?? 0)}"></label>
           </div>
           <div id="jb-plan" class="jb-plan muted small">Choisis un métier pour voir l'estimation.</div>
           <div class="row" style="gap:8px;flex-wrap:wrap">
-            <button type="submit" class="btn primary" id="jb-start"><span class="ms">rocket_launch</span>Lancer en priorité</button>
+            <button type="submit" class="btn primary" id="jb-start"${b?.meta.running ? '' : ' disabled'}><span class="ms">rocket_launch</span>Lancer en priorité</button>
           </div>
         </form>
       </div>
@@ -1983,7 +2491,10 @@ async function renderJobs(el) {
     if (!e.target.closest('[data-action="job-stop"]')) return;
     try { await api(`/api/bots/${encodeURIComponent(current().meta.key)}/craft`, {method: 'POST', body: {action: 'stop'}}); toast('Objectif métier arrêté.'); } catch (x) { toast(x.message, true); }
   });
-  if (!store.jobPick) store.jobPick = Number((b?.state?.jobs || [])[0]?.[0]) || Number(order[0]?.[0]) || null;
+  if (!store.jobPick) {
+    const myJobs = b?.state?.jobs || [];
+    store.jobPick = Number(myJobs.find(j => j[1] < 100)?.[0]) || Number(myJobs[0]?.[0]) || Number(order[0]?.[0]) || null;
+  }
   if (store.jobPick) sel.value = String(store.jobPick);
   fillResources();
   updateJobs(b, true);
@@ -1994,12 +2505,23 @@ async function renderJobs(el) {
 async function planJobView() {
   const b = current(), box = $('#jb-plan');
   if (!box || !b) return;
+  const startBtn = $('#jb-start');
+  if (startBtn) startBtn.disabled = !b.meta.running;
   const job = Number($('#jb-job').value), target = Number($('#jb-target').value) || 100, budget = Number($('#jb-budget').value) || 0;
   const gather = GATHER_JOBS.has(job), item = gather ? Number($('#jb-res')?.value) || 0 : 0, qty = item ? Math.max(0, Math.floor(Number($('#jb-qty')?.value) || 0)) : 0;
   $('#jb-budget-box').hidden = gather;
   if (!b.meta.running) { box.innerHTML = 'Le bot doit tourner pour calculer le plan (il lit son sac et ses métiers).'; return; }
-  box.innerHTML = '<span class="ms spin">progress_activity</span> Calcul…';
-  const ask = `${job}:${target}:${budget}:${item}:${qty}`;
+  const curJob = (b.state?.jobs || []).find(j => Number(j[0]) === job);
+  const curLvl = curJob ? Number(curJob[1]) || 0 : 0;
+  const jobName = store.craftItems?.jobs?.[job] || `Métier ${job}`;
+  if (curLvl >= target && !item) {
+    store.jobAsk = null;
+    if (startBtn) startBtn.disabled = true;
+    box.innerHTML = `<div class="jb-line"><span class="ms">verified</span><span><b>${esc(jobName)}</b> est déjà au niveau ${curLvl}${curLvl >= 100 ? ' (maximum)' : ''}. Choisis un autre métier${gather ? ' ou une ressource à récolter' : ''}.</span></div>`;
+    return;
+  }
+  box.innerHTML = '<div class="jb-line"><span class="ms spin">progress_activity</span><span>Calcul…</span></div>';
+  const ask = `${b.meta.key}:${job}:${target}:${budget}:${item}:${qty}`;
   store.jobAsk = ask;
   let pl;
   try { pl = await api(`/api/jobs/plan?bot=${encodeURIComponent(b.meta.key)}&job=${job}&target=${target}&budget=${budget}${item ? `&item=${item}&qty=${qty}` : ''}`); }
@@ -2012,7 +2534,11 @@ async function planJobView() {
   const r = j.resource, per = y => `<b>${fmt(y.perHour)}</b> par heure au niveau ${y.level}`;
   const resLines = r ? line('grass', `puis <b>${esc(r.name)}</b> seulement, ${r.qty ? `jusqu'à en avoir <b>${fmt(r.qty)}</b>` : 'sans arrêt'} : environ ${r.yields.map(per).join(', ')} (le métier continue de monter en la récoltant)`)
     + line('inventory_2', `jamais vendue ; elle va en banque seulement quand le sac déborde${r.have ? ` — il en a déjà ${fmt(r.have)} dans son sac` : ''}`) : '';
-  if (j.status === 'ok') { box.innerHTML = line('verified', `<b>${esc(j.name)}</b> est déjà au niveau ${from}.`) + resLines.replace('>puis <b>', '><b>'); return; }
+  if (j.status === 'ok') {
+    if (startBtn) startBtn.disabled = !r || !b.meta.running;
+    box.innerHTML = line('verified', `<b>${esc(j.name)}</b> est déjà au niveau ${from}.`) + resLines.replace('>puis <b>', '><b>');
+    return;
+  }
   let html = line('school', `<b>${esc(j.name)}</b> ${from ? `niveau ${from}` : 'à apprendre (commande .metier)'} → <b>${j.levelNeeded || target}</b>`);
   if (j.gather) {
     const g = j.gather;
@@ -2036,13 +2562,17 @@ async function planJobView() {
 function updateJobs(b, force = false) {
   const list = $('#jb-list');
   if (!list || !b) return;
+  const startBtn = $('#jb-start');
+  const selJob = Number($('#jb-job')?.value) || 0, selTarget = Number($('#jb-target')?.value) || 100, selRes = Number($('#jb-res')?.value) || 0;
+  const selCur = (b.state?.jobs || []).find(j => Number(j[0]) === selJob)?.[1] || 0;
+  if (startBtn) startBtn.disabled = !b.meta.running || (selCur >= selTarget && !selRes);
   const names = store.craftItems?.jobs || {}, jobs = b.state?.jobs || [];
-  const html = jobs.length ? jobs.map(([id, lvl, xp = null, max = null, min = null]) => `<button type="button" class="jb-row${store.jobPick === id ? ' on' : ''}" data-job="${id}">
+  const html = jobs.length ? jobs.map(([id, lvl, xp = null, max = null, min = null]) => `<button type="button" class="jb-row${store.jobPick === id ? ' on' : ''}" data-job="${id}" aria-pressed="${store.jobPick === id}">
       <span class="ms">${GATHER_JOBS.has(id) ? 'forest' : 'handyman'}</span>
-      <span class="jb-txt"><b>${esc(names[id] || `Métier ${id}`)}</b><span class="muted small">niveau ${lvl}${Number.isFinite(xp) && lvl < 100 ? ` · ${fmt(xp)} / ${fmt(max)} XP` : lvl >= 100 ? ' · maximum' : ''}</span>
+      <span class="jb-txt"><b>${esc(names[id] || `Métier ${id}`)}</b><span class="muted small">niveau ${lvl}${Number.isFinite(xp) && lvl < 100 ? ` · ${fmt(xp)} / ${fmt(max)} XP` : lvl >= 100 ? ' · niveau maximum' : ''}</span>
       <span class="bar"><i style="width:${jobPct(lvl, xp, max, min)}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></span></span>
-      <b class="jb-lvl">${lvl}</b></button>`).join('')
-    : '<p class="muted">Aucun métier pour l\'instant : choisis-en un à droite, le bot l\'apprendra (commande .metier).</p>';
+      <span class="jb-lvl-wrap">${lvl >= 100 ? '<span class="jb-max">MAX</span>' : ''}<b class="jb-lvl">${lvl}</b></span></button>`).join('')
+    : `<p class="muted" style="margin:0">${b.meta.running ? 'Aucun métier pour l\'instant : choisis-en un à droite, le bot l\'apprendra (commande .metier).' : 'Bot arrêté — lance-le pour lire ses métiers.'}</p>`;
   if (force || list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; }
   const meta = $('#jb-meta');
   if (meta) meta.textContent = jobs.length ? `${jobs.length} métier(s)` : '';
@@ -2058,11 +2588,13 @@ function updateJobs(b, force = false) {
     const res = c.job.item ? (store.craftItems?.resources || []).find(r => r.item === c.job.item) : null, st = c.job.stock;
     const resName = c.job.item ? res?.name || `objet ${c.job.item}` : null, total = st ? (st.bag || 0) + (st.bank || 0) : 0, farming = !!c.job.item && lvl >= c.job.target;
     const bar = farming ? (c.job.qty ? Math.min(100, total / c.job.qty * 100) : 100) : Math.max(0, Math.min(100, (Math.max(0, lvl - 1) + pct / 100) / Math.max(1, c.job.target - 1) * 100));
+    const hasStockLine = !!(c.job.item && st && (farming || total > 0));
+    const dupState = hasStockLine && !c.done && resName && String(c.text || '').startsWith(`${resName} :`);
     g = `<div class="jb-goal">
       <div class="jb-goal-head"><span class="ms">${c.job.item ? 'grass' : c.job.gather ? 'forest' : 'handyman'}</span><b>${esc(c.job.item ? `${resName}${c.job.qty ? ` × ${fmt(c.job.qty)}` : ' sans arrêt'}` : name)}</b><span class="muted">${c.job.item ? `${esc(name)} niveau ${lvl}${farming ? '' : ` → ${c.job.target}`}` : `niveau ${lvl} → ${c.job.target}`}</span></div>
       <div class="bar"><i style="width:${bar}%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></i></div>
-      ${c.job.item && st && (farming || total > 0) ? `<p class="small" style="margin:8px 0 0"><b>${fmt(total)}</b> ${esc(resName)} : ${fmt(st.bag || 0)} dans le sac${st.bank === null ? '' : `, ${fmt(st.bank)} en banque`}</p>` : ''}
-      <p class="small" style="margin:8px 0">${state}</p>
+      ${hasStockLine ? `<p class="small" style="margin:8px 0"><b>${fmt(total)}</b> ${esc(resName)} : ${fmt(st.bag || 0)} dans le sac${st.bank === null ? '' : `, ${fmt(st.bank)} en banque`}</p>` : ''}
+      ${dupState ? '' : `<p class="small" style="margin:8px 0">${state}</p>`}
       ${c.job.gather ? '' : `<p class="muted small" style="margin:0 0 8px">HDV : ${fmt(c.spent)} / ${fmt(c.budget)} kamas dépensés</p>`}
       ${c.farming ? `<p class="muted small" style="margin:0 0 8px">Chasse : ${esc(c.farming.text || c.farming.name || '')}</p>` : ''}
       ${c.done ? '' : '<button type="button" class="btn small danger" data-action="job-stop"><span class="ms">stop</span>Arrêter l\'objectif</button>'}
@@ -2866,14 +3398,56 @@ function logClass(t) {
   if (/^\s/.test(t)) return 'sub';
   return '';
 }
+function matchesLogFilter(l) {
+  const t = String(l?.text || '');
+  const f = store.logFilter || 'all';
+  if (f === 'combat' && !/(Victoire|Défaite|J'attaque|combat|Tour \d+|lance |mort)/i.test(t)) return false;
+  if (f === 'error' && logClass(t) !== 'bad') return false;
+  if (f === 'hdv' && !/(HDV|vente|vendu|annonce|banque|kamas)/i.test(t)) return false;
+  if (f === 'move' && !/(Je pars|En route|Le passage|Carte |zaap|arrivée)/i.test(t)) return false;
+  const q = (store.logQuery || '').trim().toLowerCase();
+  if (q && !t.toLowerCase().includes(q)) return false;
+  return true;
+}
+function updateLogCount(shown, total) {
+  const el = $('#log-count');
+  if (!el) return;
+  el.textContent = shown === total ? `${total} ligne${total > 1 ? 's' : ''}` : `${shown} / ${total}`;
+}
 const logLine = l => `<div class="${logClass(l.text)}"><time>${clock(l.time)}</time>${esc(l.text)}</div>`;
+function renderLogList() {
+  const log = $('#log');
+  if (!log) return;
+  const all = current()?.logs || [];
+  const filtered = all.filter(matchesLogFilter);
+  updateLogCount(filtered.length, all.length);
+  log.innerHTML = filtered.length ? filtered.map(logLine).join('') : '<p class="muted" style="margin:6px">Aucune ligne ne correspond au filtre.</p>';
+  log.scrollTop = log.scrollHeight;
+  const btn = $('#log-bottom');
+  if (btn) btn.hidden = true;
+}
 function appendLog(line) {
   const log = $('#log');
   if (!log) return;
+  const all = current()?.logs || [];
+  if (!matchesLogFilter(line)) {
+    updateLogCount(log.querySelectorAll(':scope > div').length, all.length);
+    return;
+  }
+  const empty = log.querySelector(':scope > p.muted');
+  if (empty) empty.remove();
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   log.insertAdjacentHTML('beforeend', logLine(line));
   while (log.children.length > 500) log.firstChild.remove();
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  updateLogCount(log.querySelectorAll(':scope > div').length, all.length);
+  if (atBottom) {
+    log.scrollTop = log.scrollHeight;
+    const btn = $('#log-bottom');
+    if (btn) btn.hidden = true;
+  } else {
+    const btn = $('#log-bottom');
+    if (btn) btn.hidden = false;
+  }
 }
 
 // --- Summary ----------------------------------------------------------------------------------------------------------
