@@ -119,7 +119,10 @@
             this.readyState = RelayEventSource.OPEN;
           }
           if (r.reset) { seq = null; continue; }
-          for (const e of r.events || []) this.emit(e.type, e.data);
+          for (const e of r.events || []) {
+            if (e.type === 'mirror') mirrorEvent(e.data); // packets of the Client PC: for its frame, not for app.js
+            else this.emit(e.type, e.data);
+          }
           this.emit('ping', '{}');
           seq = r.seq;
         } catch (e) {
@@ -135,6 +138,35 @@
     }
   }
   window.EventSource = RelayEventSource;
+
+  // --- Client PC (bot/mirror.html, in a frame of this page) ------------------------------------------------------------
+  // The frame runs the Draco client itself; its game connection is a virtual socket of the Bot Draco app on the PC
+  // (mirror.mjs relayOpen…), reached through this page's relay: its requests go out here, and the packets the app sends
+  // on its own come back as 'mirror' events of the stream above, handed to the frame by connection (cid).
+  const mirrorHandlers = new Map(); // cid → fn(event)
+  const mirrorEarly = []; // events that came before the frame knew its connection (its open answer still on the way)
+  function mirrorEvent(data) {
+    let e;
+    try { e = JSON.parse(data); } catch { return; }
+    const fn = mirrorHandlers.get(e?.cid);
+    if (fn) { try { fn(e); } catch (err) { console.error(err); } return; }
+    const now = Date.now();
+    mirrorEarly.push({e, at: now});
+    while (mirrorEarly.length && (mirrorEarly.length > 400 || now - mirrorEarly[0].at > 20000)) mirrorEarly.shift();
+  }
+  window.__dracoMirrorRelay = {
+    /** POST <path> on the Bot Draco app of the PC; → {status, body} (throws with .status when the site or the PC fails). */
+    call: (path, body) => site('/api/bot/relay/call', {method: 'POST', path, body}),
+    on(cid, fn) {
+      mirrorHandlers.set(cid, fn);
+      for (let i = 0; i < mirrorEarly.length;) {
+        if (mirrorEarly[i].e.cid === cid) { const {e} = mirrorEarly.splice(i, 1)[0]; try { fn(e); } catch (err) { console.error(err); } }
+        else i++;
+      }
+    },
+    off(cid) { mirrorHandlers.delete(cid); },
+    get online() { return !banner || banner.hidden; },
+  };
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && activeSource) activeSource.wake();

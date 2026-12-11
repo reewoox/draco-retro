@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Client Draco</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Client PC of the Bot Draco page of the Draco site (site/public/bot/mirror.html, copied from tools/bot/app/mirror-relay.html
+  by tools/bot-extension.mjs), shown in a frame of bot/index.html. The same view as /mirror/view.html of the app on the PC
+  (mirror.mjs), but from the site: the real Draco 1.41.9 client runs here in Ruffle, its files come from the site
+  (/client/… = the published game client, bot/mirror/ = the stub and the bridges Ruffle needs, bot/data/ = the game's data
+  server), the login servers (zaap, port 450) are played by this page, and the game connection (port 5555) is a virtual
+  socket of the Bot Draco app on the player's PC, reached through the site relay of the parent page
+  (phone-shim.js window.__dracoMirrorRelay → /api/mirror/open|send|fetch|switch|close → mirror.mjs relayOpen…).
+-->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+  #c { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; position: relative; }
+  ruffle-player, #c > ruffle-player { width: 100% !important; height: 100% !important; display: block; }
+  ruffle-player canvas, canvas { image-rendering: auto; image-rendering: -webkit-optimize-contrast; }
+  #loading { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; border-radius: 999px; background: rgba(14,11,10,.88); border: 1px solid rgba(230,176,74,.45); color: #f6d27a; font-size: 12px; font-weight: 500; letter-spacing: .02em; pointer-events: none; transition: opacity .3s ease; z-index: 5; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.55); }
+  @media (max-width: 480px) { #loading { top: 6px; padding: 4px 10px; font-size: 11px; gap: 6px; max-width: calc(100% - 16px); } }
+  #loading.hide { opacity: 0; }
+  #loading.idle .spin { display: none; }
+  .spin { width: 14px; height: 14px; flex: none; border: 2px solid rgba(230,176,74,.25); border-top-color: #e6b04a; border-radius: 50%; animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #err { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 45%, rgba(28,22,16,.94), rgba(10,8,6,.98)); color: #f3ece2; font-size: 13.5px; z-index: 10; }
+  #err.show { display: flex; }
+  #err b { color: #f6d27a; font-size: 15px; }
+  #err p { margin: 0; max-width: 440px; color: #c7bdb0; line-height: 1.45; }
+  #err button { padding: 7px 14px; border-radius: 9px; border: 1px solid rgba(230,176,74,.5); background: rgba(230,176,74,.14); color: #f6d27a; cursor: pointer; font: inherit; font-weight: 600; }
+  #err button:hover { background: rgba(230,176,74,.24); }
+</style>
+<script>
+(() => {
+  'use strict';
+  const params = new URLSearchParams(location.search);
+  let BOT = (params.get('bot') || '').trim().slice(0, 64);
+  const VID = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+  const CLIENT = '/client/resources/app/retroclient/'; // the published game client (site: /client/<manifest path>)
+  const BASE = location.origin + '/bot/c/'; // the client's folder as Ruffle sees it: every file goes through fetch below
+  const RELAY = (() => { try { return window.parent !== window ? window.parent.__dracoMirrorRelay || null : null; } catch { return null; } })();
+  const POLICY = '<?xml version="1.0" encoding="UTF-8"?><cross-domain-policy><site-control permitted-cross-domain-policies="all"/><allow-access-from domain="*" to-ports="*" secure="false"/><allow-http-request-headers-from domain="*" headers="*" secure="false"/></cross-domain-policy>\0';
+  const hex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+  // Short trace of the sockets and files (window.__mirrorLog, for a look from the browser's console).
+  const trace = window.__mirrorLog = [];
+  const note = (...a) => { trace.push(((performance.now() / 1000).toFixed(1) + 's ' + a.join(' ')).slice(0, 220)); if (trace.length > 400) trace.splice(0, 100); };
+
+  // The client keeps its settings in a SharedObject (localStorage under Ruffle): in memory only, like on the PC.
+  const memStore = Object.create(null);
+  const fakeStorage = new Proxy(memStore, {
+    get(t, p) {
+      if (p === 'getItem') return k => (k in t ? t[k] : null);
+      if (p === 'setItem') return (k, v) => { t[k] = String(v); };
+      if (p === 'removeItem') return k => { delete t[k]; };
+      if (p === 'clear') return () => { for (const k of Object.keys(t)) delete t[k]; };
+      if (p === 'key') return i => Object.keys(t)[i] ?? null;
+      if (p === 'length') return Object.keys(t).length;
+      return p in t ? t[p] : undefined;
+    },
+    set(t, p, v) { t[p] = String(v); return true; },
+    deleteProperty(t, p) { delete t[p]; return true; },
+  });
+  try { Object.defineProperty(window, 'localStorage', {get: () => fakeStorage, configurable: true}); } catch {}
+
+  // --- Status for the parent page (same messages as /mirror/view.html) ------------------------------------------------
+  let lastSig = '';
+  const tell = (status, text = '') => {
+    const sig = status + '|' + text + '|' + BOT;
+    if (sig === lastSig) return;
+    lastSig = sig;
+    try { window.parent.postMessage({type: 'mirror-status', status, text, bot: BOT}, location.origin); } catch {}
+  };
+  const setStatus = (text, {hide = false, idle = false, state} = {}) => {
+    const el = document.getElementById('loading');
+    if (el) {
+      const sp = el.querySelector('span');
+      if (sp && text !== undefined) sp.textContent = text;
+      el.classList.toggle('idle', !!idle);
+      el.classList.toggle('hide', !!hide);
+    }
+    tell(state || (hide ? 'ready' : idle ? 'waiting' : 'loading'), text || '');
+  };
+  let failed = false;
+  const showError = (msg, {retry = true} = {}) => {
+    failed = true;
+    document.getElementById('loading')?.classList.add('hide');
+    const err = document.getElementById('err');
+    if (err) {
+      err.querySelector('p').textContent = msg;
+      err.querySelector('button').hidden = !retry;
+      err.classList.add('show');
+    }
+    tell('error', msg);
+  };
+  window.__mirrorStatus = setStatus;
+  window.__mirrorError = showError;
+
+  // --- Files of the client --------------------------------------------------------------------------------------------
+  // Ruffle loads everything with fetch(): the client's folder (BASE) is mapped onto the site's files, with the few
+  // replacements of the app on the PC (mirror.mjs handleHttp): config.xml pointing at the sockets below, the stub that
+  // starts loader.swf, the bridges of the SWFs whose imports Ruffle cannot follow, and the game's data server.
+  const nativeFetch = window.fetch.bind(window);
+  function rewriteConfig(xml) {
+    let out = String(xml || '');
+    out = out.replace(/zaapconnectport="[^"]*"/g, 'zaapconnectport="31559"');
+    out = out.replace(/<connserver\b([^>]*)\/>/g, (_, a) => `<connserver${a.replace(/\bip="[^"]*"/, 'ip="127.0.0.1"').replace(/\bport="[^"]*"/, 'port="450"')}/>`);
+    out = out.replace(/(<dataserver\s+url=")https?:\/\/[^"]+"/g, `$1${location.origin}/bot/data/"`);
+    out = out.replace(/<databank id="1">[\s\S]*?<\/databank>/, '');
+    return out;
+  }
+  const textResponse = (body, type) => new Response(body, {status: 200, headers: {'content-type': type}});
+  // A file the published client does not have: the site answers with a redirection to its home page, which would be a
+  // 200 for Ruffle (an HTML page as a SWF). The client must see a 404, as on the PC (faces/undefined.swf…).
+  const siteFile = async url => {
+    const r = await nativeFetch(url, {redirect: 'manual'});
+    return r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) ? new Response('', {status: 404}) : r;
+  };
+  async function clientFile(rel, search) {
+    if (rel === 'Draco.swf') return nativeFetch('/bot/mirror/Draco.swf');
+    if (rel === 'config.xml') {
+      const r = await nativeFetch(CLIENT + 'config.xml', {cache: 'no-cache'});
+      if (!r.ok) return r;
+      return textResponse(rewriteConfig(await r.text()), 'text/xml; charset=utf-8');
+    }
+    if (rel === 'menuadmin.xml' || rel === 'rc-menuadmin.xml') return textResponse('<menu/>', 'text/xml; charset=utf-8');
+    if (rel === 'clips/ground.swf') return nativeFetch('/bot/mirror/ground-full.swf');
+    if (rel === 'clips/objects.swf') return nativeFetch('/bot/mirror/objects-full.swf');
+    if (rel === 'clips/sprites/accessories/accessories.swf') return nativeFetch('/bot/mirror/accessories-full.swf');
+    if (rel === 'audio/musics.swf' || rel === 'audio/effects.swf') return nativeFetch('/bot/mirror/silence.swf'); // no sound here: 21 MB saved
+    if (rel.startsWith('data/lang/')) return nativeFetch('/bot/data/' + rel.slice(5) + search);
+    if (rel.startsWith('data/maps/')) {
+      const r = await siteFile(CLIENT + rel);
+      return r.ok ? r : nativeFetch('/bot/data/' + rel.slice(5) + search);
+    }
+    // Class artworks of a variant the client does not ship (a tombstone 113 → 110); faces/undefined.swf stays a 404:
+    // a 2xx there would wipe the portrait of the medallion.
+    const art = /^clips\/artworks\/(faces|mini|big)\/(\d+)\.swf$/i.exec(rel);
+    if (art) {
+      const r = await siteFile(CLIENT + rel);
+      const n = Number(art[2]);
+      if (r.ok || n < 10 || n > 129) return r;
+      return siteFile(`${CLIENT}clips/artworks/${art[1]}/${Math.floor(n / 10) * 10 + (n % 10 === 1 ? 1 : 0)}.swf`);
+    }
+    return siteFile(CLIENT + rel);
+  }
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url;
+    let u = null;
+    try { u = url ? new URL(url, location.href) : null; } catch {}
+    if (!u || u.origin !== location.origin || !u.pathname.startsWith('/bot/c/')) return nativeFetch(input, init);
+    let rel = u.pathname.slice('/bot/c/'.length);
+    try { rel = decodeURIComponent(rel); } catch {}
+    rel = rel.replace(/\\/g, '/').split('/').filter(x => x && x !== '..' && x !== '.').join('/');
+    const res = await clientFile(rel, u.search);
+    note('file', rel, res.status);
+    // Ruffle reads response.url as the movie's address: keep the client's folder, not where the file really is.
+    try { Object.defineProperty(res, 'url', {value: u.href}); } catch {}
+    return res;
+  };
+
+  // --- Sockets of the client ------------------------------------------------------------------------------------------
+  // Ruffle opens a WebSocket for each socket of the SWF (socketProxy below); these addresses never reach the network.
+  const enc = new TextEncoder();
+  class RelaySocket extends EventTarget {
+    constructor(url, server, kind) {
+      super();
+      this.kind = kind;
+      note('socket', kind);
+      this.url = url;
+      this.protocol = '';
+      this.extensions = '';
+      this.binaryType = 'blob';
+      this.bufferedAmount = 0;
+      this.readyState = 0;
+      this.onopen = this.onmessage = this.onerror = this.onclose = null;
+      this.server = server;
+      this.decoder = new TextDecoder();
+      this.input = '';
+      this.reading = Promise.resolve(); // Blobs are read one after the other: the packets keep their order
+      setTimeout(() => {
+        if (this.readyState !== 0) return;
+        this.readyState = 1;
+        this.fire('open');
+        server.open?.(this);
+      }, 0);
+    }
+    fire(type, init) {
+      if (type !== 'message') note('event', this.kind, type);
+      const ev = type === 'message' ? new MessageEvent('message', init) : type === 'close' ? new CloseEvent('close', init) : new Event(type);
+      this.dispatchEvent(ev);
+      try { this['on' + type]?.(ev); } catch (e) { console.error(e); }
+    }
+    /** Server → client. */
+    deliver(text) {
+      if (this.readyState !== 1 || !text) return;
+      note('<-', this.kind, JSON.stringify(text.slice(0, 90)));
+      const bytes = enc.encode(text);
+      this.fire('message', {data: this.binaryType === 'arraybuffer' ? bytes.buffer : new Blob([bytes])});
+    }
+    /** Client → server (Ruffle sends Blobs): whole lines, the client ends each packet with "\n\0". */
+    send(data) {
+      if (this.readyState !== 1) return;
+      if (typeof Blob !== 'undefined' && data instanceof Blob) {
+        this.reading = this.reading.then(() => data.arrayBuffer()).then(buf => { if (this.readyState === 1) this.received(new Uint8Array(buf)); }).catch(e => note('blob', e.message));
+        return;
+      }
+      const bytes = typeof data === 'string' ? enc.encode(data) : data instanceof ArrayBuffer ? new Uint8Array(data.slice(0)) : new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+      this.reading = this.reading.then(() => { if (this.readyState === 1) this.received(bytes); });
+    }
+    received(bytes) {
+      this.input += this.decoder.decode(bytes, {stream: true});
+      let i;
+      while ((i = this.input.indexOf('\0')) >= 0) {
+        const line = this.input.slice(0, i).replace(/\r?\n$/, '');
+        this.input = this.input.slice(i + 1);
+        note('->', this.kind, JSON.stringify(line.slice(0, 90)));
+        this.server.line?.(this, line);
+      }
+    }
+    close(code = 1000, reason = '') {
+      note('close()', this.kind, code);
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      this.server.close?.(this);
+      setTimeout(() => { this.readyState = 3; this.fire('close', {code, reason, wasClean: true}); }, 0);
+    }
+    /** The far end went away. */
+    drop() {
+      if (this.readyState >= 2) return;
+      this.readyState = 3;
+      this.fire('close', {code: 1006, reason: '', wasClean: false});
+    }
+  }
+  for (const [k, v] of Object.entries({CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3})) RelaySocket[k] = RelaySocket.prototype[k] = v;
+
+  // The launcher's zaap and the login server (port 450): played here, as by mirror.mjs.
+  const zaapServer = {
+    line(sock, line) {
+      line = line.trim();
+      if (line === '<policy-file-request/>') return sock.deliver('<?xml version="1.0"?><cross-domain-policy><allow-access-from domain="*" to-ports="*" /></cross-domain-policy>\0');
+      if (line.startsWith('connect ')) return sock.deliver('connect ' + hex(16) + '\0');
+      if (line.startsWith('auth_getGameToken ')) return sock.deliver('auth_getGameToken ' + hex(16) + '\0');
+      sock.deliver('ignored\0');
+    },
+  };
+  const loginServer = {
+    open(sock) { sock.deliver(POLICY + 'HC' + hex(16) + '\0'); },
+    line(sock, line) {
+      if (!line) return;
+      if (line === '<policy-file-request/>') return sock.deliver(POLICY);
+      if (line === 'Af') return sock.deliver(['Af0|0|0|1|-1', 'AdDracoBot', 'Ac0', 'AH601;1;110;1', 'AlK0', 'AQsupprimer ?'].join('\0') + '\0');
+      if (line === 'Ax' || line.startsWith('AX')) sock.deliver('AxK31536000000|601,1\0AYK127.0.0.1:5555;' + (BOT || 'auto') + '\0');
+    },
+  };
+
+  // The game server (port 5555): the Bot Draco app of the PC, through the relay.
+  const game = {sock: null, cid: null, next: 1, waiting: new Map(), gapSince: 0, out: '', sending: false, sendTimer: null, keepTimer: null, shownTimer: null, askedMap: false, shown: false, closed: false, status: null};
+  // The loading pill, as on the PC: shown until the first map is on screen (and after a change of bot), then only
+  // for a stopped bot; a bot that travels changes map every few seconds without it.
+  function showState() {
+    if (failed) return;
+    const s = game.status;
+    if (s?.waitingForBot) return setStatus(s.botRunning ? 'Connexion du bot en cours…' : 'Bot arrêté — lance le bot pour voir la carte en direct', {idle: !s.botRunning, state: 'waiting'});
+    if (game.shown) return setStatus('', {hide: true, state: 'ready'});
+    if (s?.phase === 'map') return setStatus('Chargement de la carte…', {state: 'loading'});
+    if (s?.phase === 'auth') return setStatus('Connexion au bot…', {state: 'loading'});
+  }
+  function onStatus(s) {
+    if (!s) return;
+    game.status = s;
+    if (s.ready) game.shown = true;
+    showState();
+  }
+  /** Chunks of the app, in their order (they come in call answers and in 'mirror' events of the relay). */
+  function chunks(list) {
+    for (const c of list || []) if (c && Number.isFinite(c.seq) && c.seq >= game.next) game.waiting.set(c.seq, c.t);
+    let delivered = false;
+    while (game.waiting.has(game.next)) {
+      const t = game.waiting.get(game.next);
+      game.waiting.delete(game.next);
+      game.next++;
+      game.sock?.deliver(t);
+      delivered = true;
+      // The map the client asked for (GI) is complete (GDK): on screen once Ruffle has drawn it.
+      if (game.askedMap && /(^|\0)GDK(\0|$)/.test(t)) {
+        game.askedMap = false;
+        clearTimeout(game.shownTimer);
+        game.shownTimer = setTimeout(() => { game.shown = true; showState(); }, 1200);
+      }
+    }
+    if (!game.waiting.size) game.gapSince = 0;
+    else if (!game.gapSince) game.gapSince = Date.now();
+    else if (Date.now() - game.gapSince > 1500) { game.gapSince = Date.now(); keepAlive(); } // one went missing: ask again
+    return delivered;
+  }
+  async function call(path, body) {
+    if (!RELAY) throw Object.assign(Error('relais absent'), {status: 0});
+    const r = await RELAY.call(path, body);
+    note('relay', path, r.status);
+    if (r.status === 404 && path === '/api/mirror/open') throw Object.assign(Error('Le Bot Draco de ton PC est trop ancien pour le Client PC par le site : mets-le à jour dans le launcher (onglet Extensions).'), {status: 404, final: true});
+    if (r.status === 403) throw Object.assign(Error(r.body?.error || 'Ce bot ne t’appartient pas.'), {status: 403, final: true});
+    if (r.status !== 200) throw Object.assign(Error(r.body?.error || `le PC répond ${r.status}`), {status: r.status});
+    return r.body || {};
+  }
+  function lostConnection(why) {
+    if (game.closed || failed) return;
+    game.closed = true;
+    setStatus(why || 'Reconnexion au bot…', {state: 'loading'});
+    setTimeout(() => location.reload(), 1500);
+  }
+  function answer(body) {
+    if (!body) return;
+    if (body.closed) return lostConnection('Connexion au bot perdue — reconnexion…');
+    if (body.lost) return lostConnection('Trop de retard sur le bot — reconnexion…');
+    chunks(body.chunks);
+    onStatus(body.status);
+  }
+  async function keepAlive() {
+    if (!game.cid || game.closed) return;
+    try { answer(await call('/api/mirror/fetch', {cid: game.cid, since: game.next - 1})); }
+    catch (e) { if (e.final) showError(e.message, {retry: false}); }
+  }
+  async function flushOut() {
+    game.sendTimer = null;
+    if (game.sending || !game.out || !game.cid || game.closed) return;
+    const t = game.out;
+    game.out = '';
+    game.sending = true;
+    let delay = 0;
+    try { answer(await call('/api/mirror/send', {cid: game.cid, t})); }
+    catch (e) {
+      if (e.final) showError(e.message, {retry: false});
+      // Never delivered (PC out of reach, site down): the same packets again, in order, a little later. A call that
+      // timed out may have been played already: not again, the keep-alive brings back what the app wrote meanwhile.
+      else if (!e.status || e.status === 503 || e.status === 429) { game.out = t + game.out; delay = 3000; }
+      else keepAlive();
+    } finally { game.sending = false; }
+    if (game.out && !game.sendTimer && !game.closed) game.sendTimer = setTimeout(flushOut, delay);
+  }
+  const gameServer = {
+    async open(sock) {
+      game.sock = sock;
+      if (!RELAY) return showError('Ouvre le Client PC depuis la page du Bot Draco.', {retry: false});
+      setStatus('Connexion au bot…', {state: 'loading'});
+      try {
+        const body = await call('/api/mirror/open', {bot: BOT, vid: VID});
+        game.cid = body.cid;
+        RELAY.on(game.cid, e => {
+          if (e.closed) return lostConnection('Connexion au bot perdue — reconnexion…');
+          chunks([{seq: e.seq, t: e.t}]);
+        });
+        answer(body);
+        game.keepTimer = setInterval(keepAlive, 8000);
+        if (game.out) flushOut();
+      } catch (e) {
+        if (e.final) return showError(e.message, {retry: false});
+        showError(e.status === 503 ? 'Ton PC n’est pas joignable : ouvre le launcher Draco et lance le Bot Draco (onglet Extensions).' : `Le bot ne répond pas (${e.message}).`);
+        setTimeout(() => location.reload(), 20000); // passing trouble: another try on its own
+      }
+    },
+    line(sock, line) {
+      if (!line) return;
+      // Answered here, as the app would (no state behind them): spares a trip through the site at every step.
+      if (line === '<policy-file-request/>') return sock.deliver(POLICY);
+      if (line.startsWith('GKK') || line.startsWith('Ba')) return sock.deliver('BN\0');
+      if (line === 'BD') return sock.deliver('BD2026|11|11\0BT' + Date.now() + '\0');
+      if (line === 'GI') game.askedMap = true;
+      game.out += line + '\n\0';
+      if (game.cid && !game.sendTimer) game.sendTimer = setTimeout(flushOut, 25);
+    },
+    close() {
+      if (game.cid && !game.closed) { RELAY?.off(game.cid); call('/api/mirror/close', {cid: game.cid}).catch(() => {}); }
+      game.closed = true;
+      clearInterval(game.keepTimer);
+    },
+  };
+  addEventListener('pagehide', () => { if (game.cid && !game.closed) { game.closed = true; RELAY?.off(game.cid); call('/api/mirror/close', {cid: game.cid}).catch(() => {}); } });
+
+  const NativeWebSocket = window.WebSocket;
+  const SERVERS = {zaap: zaapServer, login: loginServer, game: gameServer};
+  window.WebSocket = function WebSocket(url, protocols) {
+    const m = /^wss:\/\/relay\.draco\/(\w+)$/.exec(String(url));
+    if (m && SERVERS[m[1]]) return new RelaySocket(String(url), SERVERS[m[1]], m[1]);
+    return protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);
+  };
+  Object.assign(window.WebSocket, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
+  window.WebSocket.prototype = NativeWebSocket.prototype;
+
+  const proxy = (host, port, server) => ({host, port, proxyUrl: 'wss://relay.draco/' + server});
+  window.RufflePlayer = window.RufflePlayer || {};
+  window.RufflePlayer.config = {
+    autoplay: 'on', unmuteOverlay: 'hidden', splashScreen: false, contextMenu: 'off',
+    logLevel: 'error', letterbox: 'on', allowScriptAccess: true, openUrlMode: 'deny', volume: 0,
+    quality: 'best', forceScale: true, preferredRenderer: 'webgpu',
+    socketProxy: ['127.0.0.1', 'localhost'].flatMap(h => [proxy(h, 31559, 'zaap'), proxy(h, 31570, 'zaap'), proxy(h, 450, 'login'), proxy(h, 5555, 'game')]),
+  };
+
+  // --- Parent page: bot switch, keys ----------------------------------------------------------------------------------
+  addEventListener('message', async e => {
+    if (e.origin !== location.origin) return;
+    if (e.data?.type === 'switch-bot' && typeof e.data.bot === 'string') {
+      const next = e.data.bot.trim().slice(0, 64);
+      if (!next || next.toLowerCase() === BOT.toLowerCase()) return;
+      BOT = next;
+      if (!game.cid || game.closed) return; // not connected yet: the login answer will name the new bot
+      game.shown = false;
+      setStatus('Changement de bot…', {state: 'loading'});
+      try {
+        const r = await call('/api/mirror/switch', {vid: VID, bot: BOT});
+        if (r.disconnected) lostConnection('Reconnexion sur ' + BOT + '…');
+        else setTimeout(keepAlive, 2600);
+      } catch (err) {
+        if (err.final) showError(err.message, {retry: false});
+        else lostConnection('Reconnexion…');
+      }
+    } else if (e.data?.type === 'check-alive') keepAlive();
+  });
+  try { window.parent.postMessage({type: 'mirror-ack', version: 2}, location.origin); } catch {}
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const send = type => { try { window.parent.postMessage({type}, location.origin); } catch {} };
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); send('toggle-fullscreen'); }
+    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); send('reload-mirror'); }
+    else if (e.key === 'Escape') send('exit-fullscreen');
+  });
+  document.addEventListener('dblclick', () => { try { window.parent.postMessage({type: 'toggle-fullscreen'}, location.origin); } catch {} });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAlive(); });
+  window.__mirrorStart = () => {
+    if (!RELAY) return showError('Ouvre le Client PC depuis la page du Bot Draco.', {retry: false});
+    if (!window.RufflePlayer?.newest) return showError('Le lecteur Flash (Ruffle) ne s’est pas chargé.');
+    const player = window.RufflePlayer.newest().createPlayer();
+    document.getElementById('c').appendChild(player);
+    player.ruffle().load({url: BASE + 'Draco.swf', base: BASE, quality: 'best', parameters: {quality: 'best'}});
+    window.__player = player;
+    setStatus('Chargement du client Draco 1.41.9…', {state: 'loading'});
+  };
+})();
+</script>
+<script src="ruffle/ruffle.js"></script>
+</head><body>
+<div id="c">
+  <div id="loading" role="status" aria-live="polite"><div class="spin"></div><span>Chargement du client Draco 1.41.9…</span></div>
+  <div id="err" role="alert"><b>Client PC indisponible</b><p></p><button type="button" onclick="location.reload()">Réessayer</button></div>
+</div>
+<script>window.__mirrorStart();</script>
+</body></html>

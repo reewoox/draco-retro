@@ -11,12 +11,16 @@ const STATUS = {connexion: 'Connexion', chasse: 'Chasse', trajet: 'En route', co
 const statusClass = s => 'st-' + ({'arrêté': 'arrete', 'récolte': 'recolte'}[s] || String(s || 'connexion').toLowerCase().replace(/[^a-z0-9_-]/g, ''));
 const TABS = [['direct', 'live_tv', 'Direct'], ['carte', 'map', 'Carte'], ['monde', 'public', 'Monde'], ['equipe', 'groups', 'Équipe'], ['combat', 'swords', 'Combat'], ['atelier', 'handyman', 'Atelier'], ['metiers', 'construction', 'Métiers'], ['inventaire', 'backpack', 'Sac'], ['stuffs', 'checkroom', 'Stuffs'], ['equiper', 'shield_person', 'S\'équiper'], ['journal', 'receipt_long', 'Journal'], ['bilan', 'monitoring', 'Bilan'], ['reglages', 'tune', 'Réglages']];
 
-const CAN_MIRROR = !window.__DRACO_PHONE_RELAY;
+// Client PC (the real Draco client in Ruffle): on this PC, /mirror/view.html; on the site's page (draco-retro.com/bot/,
+// phone-shim.js) bot/mirror.html, once the Bot Draco app of the PC says it carries it through the relay (/api/info).
+let CAN_MIRROR = !window.__DRACO_PHONE_RELAY;
+const mirrorSrc = key => (window.__DRACO_PHONE_RELAY ? 'mirror.html' : '/mirror/view.html') + '?bot=' + encodeURIComponent(key);
 const initialLiveMode = () => {
-  if (!CAN_MIRROR) return 'schema';
-  try { return localStorage.getItem('dbot-live-mode') === 'schema' ? 'schema' : 'client'; } catch { return 'client'; }
+  try { const saved = localStorage.getItem('dbot-live-mode'); if (saved === 'schema' || saved === 'client') return saved; } catch {}
+  // Through the site the client downloads its game files (tens of MB): on a phone, Tactique until asked.
+  return !window.__DRACO_PHONE_RELAY || matchMedia('(min-width: 900px)').matches ? 'client' : 'schema';
 };
-const store = {info: null, bots: new Map(), selected: null, tab: 'direct', liveMode: initialLiveMode(), mirrorState: {status: 'loading', text: '', bot: ''}, sseConnected: true, sseEverConnected: false, sseLastMsg: 0, maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all', invQuery: '', invSort: 'value', invLimit: 80, routeExpanded: false, jobBotKey: null, logFilter: 'all', logQuery: '', stuffDraft: {}, stuffSlot: 6, stuffSets: null};
+const store = {info: null, bots: new Map(), selected: null, tab: 'direct', liveMode: initialLiveMode(), mirrorState: {status: 'loading', text: '', bot: ''}, sseConnected: true, sseEverConnected: false, sseLastMsg: 0, maps: new Map(), around: new Map(), gfx: {}, icons: {}, types: {}, accounts: null, history: null, drawn: {}, invFilter: 'all', invQuery: '', invSort: 'value', invLimit: 80, routeExpanded: false, jobBotKey: null, logFilter: 'all', logQuery: '', logGroup: true, stuffDraft: {}, stuffSlot: 6, stuffSets: null};
 const itemIcon = template => (store.icons[template] ? `../img/items/${store.icons[template]}.webp` : '');
 const kamas = n => `${fmt(n)} k`;
 
@@ -51,6 +55,7 @@ function classOf(gfx, s = null) {
 const classIcon = (classId, sex = 0) => (classId >= 1 && classId <= 12 ? `../assets/class-${classId}_${sex ? 1 : 0}.png` : '');
 const monsterImg = template => (store.gfx[template] ? `../img/monsters/${store.gfx[template]}.webp` : '');
 const lifePct = (life, max) => (max > 0 ? Math.max(0, Math.min(100, (life / max) * 100)) : 0);
+const hpClass = (life, max) => { const p = lifePct(life, max); return p > 55 ? 'hp-high' : p > 25 ? 'hp-mid' : 'hp-low'; };
 const current = () => store.bots.get(store.selected);
 /** The character's name: the state's, else the start line of its log ("En jeu avec …"), else the account. */
 function nameOf(b) {
@@ -65,6 +70,134 @@ const sheetOf = s => s?.sheet || (s?.character && typeof s.character === 'object
 function duration(ms) {
   const m = Math.round(ms / 60000);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+function fmtFightDuration(ms, compact = false) {
+  const sec = Math.max(0, Math.floor((ms || 0) / 1000));
+  if (sec < 60) return `${sec} s`;
+  const totalMin = Math.floor(sec / 60), s = sec % 60;
+  if (totalMin < 60) return compact ? `${totalMin} min` : (s ? `${totalMin} min ${String(s).padStart(2, '0')} s` : `${totalMin} min`);
+  const h = Math.floor(totalMin / 60), m = totalMin % 60;
+  return `${h} h ${String(m).padStart(2, '0')}`;
+}
+function collapseRepeats(lines) {
+  const out = [];
+  for (const l of lines || []) {
+    const text = String(l ?? '').trim();
+    if (!text) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.text === text) prev.count++;
+    else out.push({text, count: 1});
+  }
+  return out;
+}
+/** Fight telemetry (duration, turn pace, opponents, summon count, loop detection) — works both with fight.startedAt and already-running bots. */
+function fightInfo(b) {
+  const s = b?.state, f = s?.fight;
+  if (!f) return null;
+  const botNow = f.now && Number.isFinite(f.skew) ? Date.now() - f.skew : (f.now || Date.now());
+  let startedAt = Number.isFinite(f.startedAt) ? f.startedAt : null;
+  let approx = false;
+  const evMap = new Map();
+  for (const e of b.liveEvents ? b.liveEvents.values() : []) evMap.set(e.id ?? `${e.kind}:${e.t}`, e);
+  for (const e of s.events || []) evMap.set(e.id ?? `${e.kind}:${e.t}`, e);
+  const evs = [...evMap.values()].sort((a, c) => (a.id || 0) - (c.id || 0) || (a.t || 0) - (c.t || 0));
+  let combatEv = null;
+  for (let i = evs.length - 1; i >= 0; i--) {
+    const e = evs[i];
+    if (e.kind === 'victoire' || e.kind === 'defaite') break;
+    if (e.kind === 'combat' && e.t) { combatEv = e; break; }
+  }
+  if (!startedAt && combatEv?.t) startedAt = combatEv.t;
+  const logs = b.logs || [];
+  let challenge = null;
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const txt = logs[i]?.text || '';
+    if (/^(Victoire|Défaite)/.test(txt)) break;
+    if (!challenge && /^\s*Défi\s+/.test(txt)) {
+      const m = /^\s*Défi\s+([^(:]+)(?:\s*\(([^)]+)\))?/.exec(txt);
+      if (m) challenge = `${m[1].trim()}${m[2] ? ` (${m[2].trim()})` : ''}`;
+    }
+    if (!startedAt && /^(Le combat commence|J'attaque )/.test(txt) && logs[i].time) startedAt = logs[i].time;
+  }
+  if (!startedAt && logs.length && /^\s+/.test(logs[0]?.text || '') && logs[0]?.time) {
+    startedAt = logs[0].time;
+    approx = true;
+  }
+  if (!startedAt) {
+    startedAt = b.fightSeenAt || botNow;
+    approx = true;
+  }
+  const elapsedMs = Math.max(0, botNow - startedAt);
+  const elapsedMin = elapsedMs / 60000;
+  const mine = f.myTeam;
+  const fighters = f.fighters || [];
+  const enemies = fighters.filter(x => x.team !== mine);
+  const aliveEnemies = enemies.filter(x => !x.dead);
+  const deadEnemies = enemies.filter(x => x.dead);
+  const aliveSummons = aliveEnemies.filter(x => x.summon);
+  const aliveBase = aliveEnemies.filter(x => !x.summon);
+  const primary = [...(aliveBase.length ? aliveBase : aliveEnemies)].sort((a, c) => (c.maxLife || 0) - (a.maxLife || 0) || (c.threat || 0) - (a.threat || 0))[0] || null;
+  const primaryPct = primary?.maxLife ? Math.round(lifePct(primary.life, primary.maxLife)) : null;
+  const feedGrouped = collapseRepeats(f.feed || []);
+  const tailRepeat = feedGrouped[feedGrouped.length - 1];
+  let repeatCount = tailRepeat && tailRepeat.count >= 5 ? tailRepeat.count : 0;
+  let repeatText = repeatCount ? tailRepeat.text : null;
+  if (logs.length) {
+    const lastLogText = (logs[logs.length - 1]?.text || '').trim();
+    if (lastLogText && / sur /.test(lastLogText)) {
+      let cnt = 0;
+      for (let i = logs.length - 1; i >= 0; i--) {
+        if ((logs[i]?.text || '').trim() === lastLogText) cnt++;
+        else break;
+      }
+      if (cnt >= 5 && cnt >= repeatCount) { repeatCount = cnt; repeatText = lastLogText; }
+    }
+  }
+  const loop = repeatCount >= 5 ? {text: repeatText, count: repeatCount} : null;
+  const turn = Number(f.turn) || 0;
+  let severity = 'normal';
+  if (elapsedMin >= 10 || turn >= 30 || (elapsedMin >= 5 && loop && loop.count >= 8)) severity = 'stalled';
+  else if (elapsedMin >= 5 || turn >= 15 || (turn >= 8 && loop)) severity = 'long';
+  const secPerTurn = turn >= 2 && elapsedMs > 0 ? Math.round(elapsedMs / 1000 / turn) : null;
+  const durText = `${approx ? '≥ ' : ''}${fmtFightDuration(elapsedMs)}`;
+  const durCompact = `${approx ? '≥' : ''}${fmtFightDuration(elapsedMs, true)}`;
+  const othersCount = Math.max(0, aliveEnemies.length - 1);
+  const foeLabel = primary ? `${primary.name}${othersCount ? ` (+${othersCount})` : ''}` : `${aliveEnemies.length} ennemi(s)`;
+  const turnOf = fighters.find(x => x.id === f.current);
+  const levelByTpl = new Map();
+  for (const m of combatEv?.monsters || []) {
+    if (m.template && m.level && !levelByTpl.has(m.template)) levelByTpl.set(m.template, m.level);
+  }
+  return {
+    f, startedAt, approx, elapsedMs, elapsedMin, durText, durCompact, turn, severity, secPerTurn,
+    aliveEnemies, deadEnemies, aliveSummons, aliveBase, primary, primaryPct, foeLabel,
+    loop, challenge, turnOf, feedGrouped, levelByTpl,
+  };
+}
+function fightAlertBanner(fi, {showAction = true} = {}) {
+  if (!fi || fi.severity === 'normal') return '';
+  const isStalled = fi.severity === 'stalled';
+  const title = isStalled
+    ? `Combat très long — Tour ${fi.turn} · ${fi.durText}`
+    : `Combat long — Tour ${fi.turn} · ${fi.durText}`;
+  const parts = [];
+  if (fi.primary) parts.push(`${fi.primary.name} (${fmt(fi.primary.life)} / ${fmt(fi.primary.maxLife)} PV, ${fi.primaryPct} %)`);
+  parts.push(`${fi.aliveEnemies.length} ennemi${fi.aliveEnemies.length > 1 ? 's' : ''} vivant${fi.aliveEnemies.length > 1 ? 's' : ''}${fi.aliveSummons.length ? ` (dont ${fi.aliveSummons.length} invoc.)` : ''}`);
+  if (fi.deadEnemies.length) parts.push(`${fi.deadEnemies.length} vaincu${fi.deadEnemies.length > 1 ? 's' : ''}`);
+  if (fi.secPerTurn) parts.push(`~${fi.secPerTurn} s/tour`);
+  const extras = [];
+  if (fi.loop) extras.push(`<span class="fight-alert-tag"><span class="ms">repeat</span>${esc(fi.loop.text)} ×${fi.loop.count}</span>`);
+  if (fi.challenge) extras.push(`<span class="fight-alert-tag"><span class="ms">emoji_events</span>Défi ${esc(fi.challenge)}</span>`);
+  const goTab = store.tab === 'combat' ? ['journal', 'Voir le journal'] : ['combat', 'Voir le combat'];
+  return `<div class="fight-alert is-${fi.severity}" role="status">
+    <span class="ms fight-alert-ico">${isStalled ? 'warning' : 'schedule'}</span>
+    <div class="fight-alert-body">
+      <div class="fight-alert-title">${esc(title)}</div>
+      <div class="fight-alert-sub">${esc(parts.join(' · '))}</div>
+      ${extras.length ? `<div class="fight-alert-tags">${extras.join('')}</div>` : ''}
+    </div>
+    ${showAction ? `<button type="button" class="btn small fight-alert-go" data-tab-go="${goTab[0]}">${goTab[1]}<span class="ms">arrow_forward</span></button>` : ''}
+  </div>`;
 }
 
 // --- Start ------------------------------------------------------------------------------------------------------------
@@ -92,6 +225,7 @@ async function boot() {
     const r = await fetch('/api/info', {credentials: 'same-origin', cache: 'no-store'});
     if (!r.ok) throw Error(`HTTP ${r.status}`);
     store.info = await r.json();
+    CAN_MIRROR = !window.__DRACO_PHONE_RELAY || !!store.info?.mirrorRelay;
     bootRetryDelay = 1500;
     showBootOffline(false);
   } catch {
@@ -114,6 +248,7 @@ async function signIn(body) {
   try {
     await api('/api/login', {method: 'POST', body});
     store.info = await fetch('/api/info', {credentials: 'same-origin'}).then(r => r.json());
+    CAN_MIRROR = !window.__DRACO_PHONE_RELAY || !!store.info?.mirrorRelay;
     showApp();
   } catch (x) { err.textContent = x.message; err.hidden = false; }
 }
@@ -205,7 +340,9 @@ function connect() {
     const prevBots = store.bots;
     store.bots = new Map(bots.map(b => {
       const old = prevBots.get(b.key);
-      return [b.key, {meta: b, state: b.state, logs: b.logs || [], inventory: b.inventory, xp: old?.xp || [], liveEvents: old?.liveEvents}];
+      if (b.state?.fight?.now) b.state.fight.skew = Date.now() - b.state.fight.now;
+      const fightSeenAt = b.state?.fight ? (old?.fightSeenAt || b.state.fight.now || Date.now()) : null;
+      return [b.key, {meta: b, state: b.state, logs: b.logs || [], inventory: b.inventory, xp: old?.xp || [], liveEvents: old?.liveEvents, fightSeenAt}];
     }));
     if (!store.selected || !store.bots.has(store.selected)) store.selected = bots.find(b => b.running)?.key || bots[0]?.key || null;
     render();
@@ -228,6 +365,7 @@ function connect() {
     if (!b) return;
     b.state = state;
     if (state.fight?.now) state.fight.skew = Date.now() - state.fight.now; // phone and PC clocks may differ
+    if (state.fight) { if (!b.fightSeenAt) b.fightSeenAt = state.fight.now || Date.now(); } else b.fightSeenAt = null;
     const xp = state.summary?.xp;
     if (xp !== undefined && (!b.xp.length || b.xp[b.xp.length - 1].xp !== xp)) { b.xp.push({t: Date.now(), xp}); if (b.xp.length > 400) b.xp.shift(); }
     schedule();
@@ -259,6 +397,14 @@ function connect() {
   });
   source.addEventListener('history', () => { markSseAlive(); store.history = null; if (store.tab === 'bilan') loadHistory(); });
 }
+
+// Live fight duration refresh so long/stalled timers keep ticking even between server state pushes.
+setInterval(() => {
+  if (document.hidden || !store.bots.size) return;
+  for (const b of store.bots.values()) {
+    if (b.meta.running && b.state?.fight) { schedule(); return; }
+  }
+}, 5000);
 
 // Wake-up & stale-stream watchdog: recover immediately after laptop sleep, tab switch, or silent TCP drop.
 if (!window.__DRACO_PHONE_RELAY) {
@@ -331,20 +477,47 @@ function botStatus(b) {
 function renderList() {
   const el = $('#bots');
   const bots = [...store.bots.values()];
-  el.innerHTML = `<div class="bots-title"><h2>Bots (${bots.filter(b => b.meta.running).length} actif${bots.filter(b => b.meta.running).length > 1 ? 's' : ''})</h2></div>` + bots.map(b => {
+  const runningCount = bots.filter(b => b.meta.running).length;
+  const fightMap = new Map(bots.map(b => [b.meta.key, b.meta.running && b.state?.fight ? fightInfo(b) : null]));
+  const combatCount = [...fightMap.values()].filter(Boolean).length;
+  const longCount = [...fightMap.values()].filter(fi => fi && fi.severity !== 'normal').length;
+  const fleetPill = $('#fleet-pill');
+  if (fleetPill) {
+    fleetPill.hidden = !bots.length;
+    if (bots.length) {
+      const parts = [`${runningCount} actif${runningCount > 1 ? 's' : ''}`];
+      if (combatCount) parts.push(`${combatCount} combat${combatCount > 1 ? 's' : ''}`);
+      if (longCount) parts.push(`${longCount} long${longCount > 1 ? 's' : ''}`);
+      fleetPill.className = `fleet-pill${longCount ? ' has-warn' : combatCount ? ' has-combat' : runningCount ? ' is-online' : ''}`;
+      fleetPill.innerHTML = `<span class="fleet-dot"></span>${esc(parts.join(' · '))}`;
+    }
+  }
+  const titlePills = [
+    combatCount ? `<span class="bots-fight-pill" title="${combatCount} bot${combatCount > 1 ? 's' : ''} en combat"><span class="ms">swords</span>${combatCount}</span>` : '',
+    longCount ? `<span class="bots-warn-pill" title="Combat(s) long(s) ou ralenti(s)"><span class="ms">warning</span>${longCount} long${longCount > 1 ? 's' : ''}</span>` : '',
+  ].filter(Boolean).join('');
+  el.innerHTML = `<div class="bots-title"><h2>Bots <span class="bots-count">${runningCount}/${bots.length}</span></h2>${titlePills ? `<div class="bots-title-pills">${titlePills}</div>` : ''}</div>` + bots.map(b => {
     const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx, s);
+    const fi = fightMap.get(b.meta.key);
     const meta2 = [
-      s.level ? `Niv. ${s.level}` : '',
       s.map ? `[${s.map.x},${s.map.y}]` : '',
       s.maxLife ? `${fmt(s.life)}/${fmt(s.maxLife)} PV` : '',
       s.team?.heroes?.length ? `+${s.team.heroes.length} héros` : '',
+      !s.map && !s.maxLife && s.level ? `Niv. ${s.level}` : '',
     ].filter(Boolean).join(' · ');
-    return `<button type="button" class="bot-card${b.meta.key === store.selected ? ' selected' : ''}" data-key="${esc(b.meta.key)}" aria-pressed="${b.meta.key === store.selected}">
-      <div class="avatar">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}</div>
+    const cardCls = `bot-card${b.meta.key === store.selected ? ' selected' : ''}${fi && fi.severity !== 'normal' ? ` fight-${fi.severity}` : ''}`;
+    const fightLine = fi ? `<div class="bot-fight-line is-${fi.severity}" title="${esc(`${fi.f.started ? `Tour ${fi.turn}` : 'Placement'} · ${fi.durText} · ${fi.foeLabel}`)}">
+      <span class="ms">${fi.severity === 'stalled' ? 'warning' : fi.severity === 'long' ? 'schedule' : 'swords'}</span>
+      <b>${fi.f.started ? `T${fi.turn}` : 'Plac.'} · ${esc(fi.durCompact)}</b>
+      <span>${esc(fi.foeLabel)}</span>
+    </div>` : '';
+    return `<button type="button" class="${cardCls}" data-key="${esc(b.meta.key)}" aria-pressed="${b.meta.key === store.selected}">
+      <div class="avatar">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}${s.level ? `<span class="av-lvl" title="Niveau ${s.level}">${s.level}</span>` : ''}</div>
       <div style="min-width:0">
         <div class="name"><b>${esc(nameOf(b))}</b><span class="pill ${statusClass(st)}">${STATUS[st] || st}</span></div>
         <div class="line2">${meta2}</div>
-        <div class="bar"><i style="width:${lifePct(s.life, s.maxLife)}%"></i></div>
+        ${fightLine}
+        <div class="bar"><i class="${hpClass(s.life, s.maxLife)}" style="width:${lifePct(s.life, s.maxLife)}%"></i></div>
       </div>
     </button>`;
   }).join('');
@@ -475,7 +648,7 @@ function syncLiveClient(b) {
     iframe.id = 'live-client';
     iframe.className = 'live-client';
     iframe.title = frameTitle;
-    iframe.src = `/mirror/view.html?bot=${encodeURIComponent(botKey)}`;
+    iframe.src = mirrorSrc(botKey);
     iframe.dataset.bot = botKey;
     iframe.allow = 'autoplay';
     wrap.appendChild(iframe);
@@ -487,7 +660,7 @@ function syncLiveClient(b) {
     if (store.mirrorCanSwitch) {
       try { iframe.contentWindow?.postMessage({type: 'switch-bot', bot: botKey}, location.origin); } catch {}
     } else {
-      iframe.src = `/mirror/view.html?bot=${encodeURIComponent(botKey)}`;
+      iframe.src = mirrorSrc(botKey);
     }
   }
 }
@@ -578,6 +751,7 @@ function renderTab() {
         <h3>Journal <span class="muted" id="log-count"></span></h3>
         <div class="log-controls">
           <div class="chips" id="log-filters" role="group" aria-label="Filtrer le journal">${logFilters.map(([id, label]) => `<button class="chip${store.logFilter === id ? ' on' : ''}" type="button" data-log-filter="${id}" aria-pressed="${store.logFilter === id}">${label}</button>`).join('')}</div>
+          <button class="chip${store.logGroup ? ' on' : ''}" type="button" id="log-group" aria-pressed="${store.logGroup}" title="Regrouper les lignes identiques consécutives"><span class="ms">layers</span>Regrouper</button>
           <input class="log-search" id="log-search" type="search" placeholder="Rechercher…" aria-label="Rechercher dans le journal" value="${esc(store.logQuery)}">
         </div>
       </div>
@@ -595,6 +769,12 @@ function renderTab() {
         c.classList.toggle('on', on);
         c.setAttribute('aria-pressed', String(on));
       });
+      renderLogList();
+    });
+    $('#log-group').addEventListener('click', e => {
+      store.logGroup = !store.logGroup;
+      e.currentTarget.classList.toggle('on', store.logGroup);
+      e.currentTarget.setAttribute('aria-pressed', String(store.logGroup));
       renderLogList();
     });
     $('#log-search').addEventListener('input', e => {
@@ -1020,9 +1200,25 @@ function updateDetail() {
   const b = current();
   if (!b) { if (store.bots.size) render(); return; }
   if (!$('#hero') || $('#hero').hidden) return renderDetail();
-  updateHero(b);
+  const fi = b.meta.running && b.state?.fight ? fightInfo(b) : null;
+  updateHero(b, fi);
   const fightBadge = $('[data-badge="combat"]');
-  if (fightBadge) { fightBadge.hidden = !b.state?.fight; fightBadge.textContent = '!'; }
+  if (fightBadge) {
+    fightBadge.hidden = !fi;
+    if (fi) {
+      const m = Math.floor(fi.elapsedMin);
+      const shortDur = m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${Math.max(1, m)}m`;
+      fightBadge.innerHTML = fi.f.started
+        ? (fi.severity !== 'normal' ? `T${fi.turn}<span class="badge-dur">·${shortDur}</span>` : `T${fi.turn}`)
+        : '!';
+      fightBadge.title = fi.f.started ? `Tour ${fi.turn} · ${fi.durText}` : `Placement · ${fi.durText}`;
+      fightBadge.classList.toggle('is-long', fi.severity === 'long');
+      fightBadge.classList.toggle('is-stalled', fi.severity === 'stalled');
+    } else {
+      fightBadge.title = '';
+      fightBadge.classList.remove('is-long', 'is-stalled');
+    }
+  }
   if (store.tab === 'direct') updateLive(b);
   else if (store.tab === 'carte') updateMap(b);
   else if (store.tab === 'monde') updateWorld(b);
@@ -1036,20 +1232,35 @@ function updateDetail() {
   else if (store.tab === 'reglages') updateSettingsInfo(b);
 }
 
-function updateHero(b) {
+function updateHero(b, fi = null) {
   const s = b.state || {}, st = botStatus(b), [cls, sex] = classOf(s.gfx, s), running = b.meta.running;
+  fi ??= running && s.fight ? fightInfo(b) : null;
   const controls = running
     ? `${s.paused ? '<button class="btn" data-action="resume"><span class="ms">play_arrow</span>Reprendre</button>' : '<button class="btn" data-action="pause"><span class="ms">pause</span>Pause</button>'}
        <button class="btn danger" data-action="stop" ${s.stopRequested ? 'disabled' : ''}><span class="ms">stop</span>${s.stopRequested ? 'Arrêt en cours…' : 'Arrêter'}</button>`
     : `<button class="btn primary" data-action="relaunch"><span class="ms">replay</span>Relancer</button><button class="btn" data-action="forget"><span class="ms">delete</span>Retirer</button>`;
-  const activity = !running && b.meta.error ? `<span style="color:var(--bad)">${esc(b.meta.error)}</span>` : esc(s.activity || (running ? 'Démarrage…' : 'Arrêté'));
+  const fightActivity = fi
+    ? `${fi.f.started ? 'Combat' : 'Placement'} contre <b>${esc(fi.foeLabel)}</b> · ${fi.f.started ? `tour ${fi.turn} · ` : ''}${esc(fi.durText)}`
+    : null;
+  const activity = !running && b.meta.error
+    ? `<span style="color:var(--bad)">${esc(b.meta.error)}</span>`
+    : fightActivity || esc(s.activity || (running ? 'Démarrage…' : 'Arrêté'));
   const xp = s.xp && s.xp.high > s.xp.low ? Math.max(0, Math.min(100, (s.xp.now - s.xp.low) / (s.xp.high - s.xp.low) * 100)) : null;
   const sum = s.summary || {}, hours = sum.started ? Math.max(1 / 60, (Date.now() - sum.started) / 3600000) : 0;
   const pods = s.bag?.pods?.max ? Math.round(s.bag.pods.used / s.bag.pods.max * 100) : null;
   const kpi = (icon, label, value, sub = '', cls2 = '') => `<div class="kpi ${cls2}"><span class="ms">${icon}</span><div><b>${value}</b><span>${label}${sub ? ` · ${sub}` : ''}</span></div></div>`;
   const where = s.map ? ` · <a href="#" data-tab-go="carte">[${s.map.x},${s.map.y}]</a>` : '';
+  const fightKpi = fi ? kpi(
+    fi.severity === 'stalled' ? 'warning' : fi.severity === 'long' ? 'schedule' : 'swords',
+    fi.f.started ? `${fi.aliveEnemies.length} ennemi${fi.aliveEnemies.length > 1 ? 's' : ''}${fi.aliveSummons.length ? ` (${fi.aliveSummons.length} invoc.)` : ''}` : 'placement',
+    esc(fi.f.started ? `T${fi.turn} · ${fi.durCompact}` : `Plac. · ${fi.durCompact}`),
+    fi.primary ? esc(`${fi.primary.name}${fi.primaryPct !== null ? ` ${fi.primaryPct} %` : ''}`) : '',
+    fi.severity === 'stalled' ? 'warn' : fi.severity === 'long' ? 'gold' : 'kpi-combat'
+  ) : '';
+  const hpPctNum = s.maxLife ? Math.round(lifePct(s.life, s.maxLife)) : 0;
+  const hpCls = s.maxLife ? hpClass(s.life, s.maxLife) : 'hp-high';
   $('#hero').innerHTML = `<div class="hero-main">
-      <div class="avatar big">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}</div>
+      <div class="avatar big">${cls ? `<img src="${classIcon(cls, sex)}" alt="">` : '<span class="ms">smart_toy</span>'}${s.level ? `<span class="av-lvl" title="Niveau ${s.level}">${s.level}</span>` : ''}</div>
       <div style="min-width:0">
         <h2>${esc(nameOf(b))} <span class="pill ${statusClass(st)}">${STATUS[st] || st}</span></h2>
         <div class="hero-sub">${s.level ? `${CLASS_NAMES[cls] || ''} niveau <b>${s.level}</b> · ` : ''}compte <b>${esc(b.meta.account)}</b>${where}</div>
@@ -1057,16 +1268,18 @@ function updateHero(b) {
       </div>
       <div class="controls">${controls}</div>
     </div>
+    ${fightAlertBanner(fi, {showAction: true})}
     ${s.maxLife || xp !== null ? `<div class="hero-bars">
-      ${s.maxLife ? `<div class="meter life"><span><span class="ms">favorite</span><b>${fmt(s.life)}</b> / ${fmt(s.maxLife)} PV</span><div class="bar"><i style="width:${lifePct(s.life, s.maxLife)}%"></i></div></div>` : ''}
-      ${xp !== null ? `<div class="meter xp"><span><span class="ms">star</span><b>${xp.toFixed(1).replace('.', ',')} %</b> vers le niveau ${s.level + 1}</span><div class="bar xp"><i style="width:${xp}%"></i></div></div>` : ''}
+      ${s.maxLife ? `<div class="meter life"><span><span class="ms">favorite</span><b>${fmt(s.life)}</b> / ${fmt(s.maxLife)} PV<em class="meter-pct ${hpCls}">${hpPctNum} %</em></span><div class="bar"><i class="${hpCls}" style="width:${lifePct(s.life, s.maxLife)}%"></i></div></div>` : ''}
+      ${xp !== null ? `<div class="meter xp"><span><span class="ms">star</span><b>${xp.toFixed(1).replace('.', ',')} %</b> vers le niveau ${s.level + 1}<em class="meter-pct">Niv. ${s.level + 1}</em></span><div class="bar xp"><i style="width:${xp}%"></i></div></div>` : ''}
     </div>` : ''}
     <div class="kpis">
-      ${s.kamas !== null && s.kamas !== undefined ? kpi('payments', 'kamas', fmt(s.kamas), sum.kamas ? `+${fmt(sum.kamas)} ici` : '') : ''}
-      ${kpi('swords', 'combats gagnés', `${fmt(sum.wins || 0)} / ${fmt(sum.fights || 0)}`, sum.losses ? `${sum.losses} défaite(s)` : '', sum.losses ? 'warn' : '')}
-      ${sum.xp ? kpi('trending_up', 'XP par heure', fmt(sum.xp / hours)) : ''}
-      ${s.market?.max ? kpi('sell', 'annonces HDV', fmt(s.market.listed), `sur ${fmt(s.market.max)}`) : ''}
-      ${s.bag ? kpi('backpack', 'objets', fmt(s.bag.count), pods !== null ? `${pods} % des pods` : '', pods >= 80 ? 'warn' : '') : ''}
+      ${fightKpi}
+      ${s.kamas !== null && s.kamas !== undefined ? kpi('payments', 'kamas', fmt(s.kamas), sum.kamas ? `+${fmt(sum.kamas)} ici` : '', 'kpi-gold') : ''}
+      ${kpi('swords', 'combats gagnés', `${fmt(sum.wins || 0)} / ${fmt(sum.fights || 0)}`, sum.losses ? `${sum.losses} défaite(s)` : '', sum.losses ? 'warn' : 'kpi-combat')}
+      ${sum.xp ? kpi('trending_up', 'XP par heure', fmt(sum.xp / hours), '', 'kpi-xp') : ''}
+      ${s.market?.max ? kpi('sell', 'annonces HDV', fmt(s.market.listed), `sur ${fmt(s.market.max)}`, 'kpi-hdv') : ''}
+      ${s.bag ? kpi('backpack', 'objets', fmt(s.bag.count), pods !== null ? `${pods} % des pods` : '', pods >= 80 ? 'warn' : 'kpi-bag') : ''}
       ${s.goal ? kpi('flag', 'objectif', esc(s.goal), '', 'gold') : ''}
     </div>`;
 }
@@ -1188,24 +1401,29 @@ function planLayer(map, f) {
 async function updateLive(b) {
   const host = $('#live-svg');
   if (!host) return;
-  updateThink(b);
-  updateFeed(b);
   const s = b.state;
   const f = s?.fight || null;
-  const turnOf = f?.fighters.find(x => x.id === f.current);
+  const fi = b.meta.running && f ? fightInfo(b) : null;
+  updateThink(b, fi);
+  updateFeed(b);
+  const turnOf = fi?.turnOf || f?.fighters.find(x => x.id === f.current);
   const botPill = $('#live-bot-pill');
   if (botPill) botPill.textContent = nameOf(b);
+  const subEl = $('#live-sub');
   if (s?.map) {
     $('#live-title').textContent = `[${s.map.x},${s.map.y}]`;
-    $('#live-sub').textContent = f
-      ? (f.started ? `combat · tour ${f.turn}${turnOf ? (turnOf.me ? ' · au tour du bot' : ` · au tour de ${turnOf.name}`) : ''}` : 'placement')
+    const subText = f
+      ? (f.started
+        ? `T${f.turn}${fi ? ` · ${fi.durCompact}` : ''}${turnOf ? (turnOf.me ? ' · tour du bot' : ` · tour : ${turnOf.name}`) : ''}`
+        : `placement${fi ? ` · ${fi.durCompact}` : ''}`)
       : `carte ${s.map.id} · ${s.groups.length} groupe(s)`;
+    if (subEl) { subEl.textContent = subText; subEl.title = subText; }
   } else {
     $('#live-title').textContent = 'Direct';
-    $('#live-sub').textContent = b.meta.running ? 'connexion…' : 'arrêté';
+    if (subEl) { subEl.textContent = b.meta.running ? 'connexion…' : 'arrêté'; subEl.title = ''; }
   }
   const cap = $('#live-caption');
-  if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
+  if (cap) cap.innerHTML = f ? fightCaption(f, fi) : esc(s?.activity || '');
   updateMirrorBadge(b);
   if (CAN_MIRROR && store.liveMode !== 'schema') {
     syncLiveClient(b);
@@ -1237,26 +1455,41 @@ async function updateLive(b) {
   store.live = {layer: over, map, tokens, els, skew: s.now ? Date.now() - s.now : 0};
   if (!liveFrame) liveFrame = requestAnimationFrame(liveTick);
   if (f) setFx(curHost, map, f);
-  if (cap) cap.innerHTML = f ? fightCaption(f) : esc(s?.activity || '');
+  if (cap) cap.innerHTML = f ? fightCaption(f, fi) : esc(s?.activity || '');
   updateFullscreenBtn();
 }
 
-function fightCaption(f) {
-  const last = f.feed?.[f.feed.length - 1];
-  return last ? esc(last) : 'Combat en cours…';
+function fightCaption(f, fi = null) {
+  const grouped = fi?.feedGrouped || collapseRepeats(f.feed || []);
+  const last = grouped[grouped.length - 1];
+  const actHtml = last
+    ? `${esc(last.text)}${last.count > 1 ? ` <span class="repeat-badge">×${last.count}</span>` : ''}`
+    : 'Combat en cours…';
+  if (!fi) return actHtml;
+  const metaParts = [];
+  if (fi.f.started) metaParts.push(`Tour ${fi.turn} · ${fi.durText}`);
+  else metaParts.push(`Placement · ${fi.durText}`);
+  metaParts.push(`${fi.aliveEnemies.length} ennemi${fi.aliveEnemies.length > 1 ? 's' : ''}${fi.aliveSummons.length ? ` (${fi.aliveSummons.length} invoc.)` : ''}`);
+  if (fi.primary) metaParts.push(`${fi.primary.name} ${fmt(fi.primary.life)}/${fmt(fi.primary.maxLife)} PV`);
+  return `<span class="cap-act">${actHtml}</span><span class="cap-meta is-${fi.severity}">${esc(metaParts.join(' · '))}</span>`;
 }
 
 /** "Ce qu'il pense": its plan of the turn in a fight, else what it is doing and why. */
-function updateThink(b) {
+function updateThink(b, fi = null) {
   const el = $('#live-think');
   if (!el) return;
   const s = b.state || {}, f = s.fight;
+  fi ??= b.meta.running && f ? fightInfo(b) : null;
   let html = '';
   if (!b.meta.running) html = '<p class="muted" style="margin:0">Bot arrêté.</p>';
   else if (f) {
     const t = f.thinking;
-    const foes = f.fighters.filter(x => x.team !== f.myTeam && !x.dead).sort((a, c) => (c.threat || 0) - (a.threat || 0));
-    html += `<div class="think-head"><span class="pill st-combat">${f.started ? `tour ${f.turn}` : 'placement'}</span>${t?.style ? `<span>style <b>${STYLE_NAMES[t.style] || t.style}</b></span>` : ''}${f.myTurn ? '<span class="gold">à lui de jouer</span>' : ''}</div>`;
+    const foes = f.fighters.filter(x => x.team !== f.myTeam && !x.dead).sort((a, c) => (a.summon - c.summon) || (c.maxLife || 0) - (a.maxLife || 0) || (c.threat || 0) - (a.threat || 0));
+    const durPill = fi ? `<span class="fight-dur-pill is-${fi.severity}" title="Durée du combat${fi.secPerTurn ? ` (~${fi.secPerTurn} s/tour)` : ''}"><span class="ms">${fi.severity === 'stalled' ? 'warning' : 'schedule'}</span>${esc(fi.durCompact)}</span>` : '';
+    html += `<div class="think-head"><span class="pill st-combat">${f.started ? `tour ${f.turn}` : 'placement'}</span>${durPill}${t?.style ? `<span>style <b>${STYLE_NAMES[t.style] || t.style}</b></span>` : ''}${f.myTurn ? '<span class="gold">à lui de jouer</span>' : ''}</div>`;
+    if (fi?.loop && fi.severity !== 'normal') {
+      html += `<div class="think-warn"><span class="ms">repeat</span><span>Action répétée : <b>${esc(fi.loop.text)}</b> <span class="repeat-badge">×${fi.loop.count}</span></span></div>`;
+    }
     if (t?.plan) {
       const p = t.plan;
       html += `<ol class="plan">${p.teleport ? `<li><span class="ms">bolt</span>${esc(p.teleport.spell)} vers la case ${p.teleport.cell}</li>` : p.steps ? `<li><span class="ms">directions_walk</span>se place en case ${p.from} (${p.steps} pas)</li>` : ''}
@@ -1265,7 +1498,21 @@ function updateThink(b) {
     } else if (t?.note) html += `<div class="think-line">${esc(t.note)}</div>`;
     if (t?.buffs?.length) html += `<div class="think-line">Boosts pesés : ${t.buffs.map(x => `${esc(x.spell)} <b class="${x.cast ? 'gold' : ''}">${x.gain > 0 ? '+' : ''}${fmt(x.gain)}</b>${x.cast ? ' (lancé)' : ''}`).join(' · ')}</div>`;
     if (t?.end) html += `<div class="think-line">Fin de tour : case ${t.end.cell}, ~<b>${fmt(t.end.threat)}</b> PV de dégâts possibles au tour des monstres</div>`;
-    if (foes.length) html += `<div class="think-foes">${foes.map(x => `<span title="${esc(x.name)}">${monsterImg(x.template) ? `<img src="${monsterImg(x.template)}" alt="">` : ''}${esc(x.name)} <b>⚔ ${fmt(x.threat || 0)}</b></span>`).join('')}</div>`;
+    if (foes.length) {
+      const baseFoes = foes.filter(x => !x.summon);
+      const summonGroups = new Map();
+      for (const x of foes.filter(x => x.summon)) {
+        const k = `${x.template || ''}|${x.name}`;
+        const g = summonGroups.get(k) || {sample: x, count: 0, life: 0, maxLife: 0};
+        g.count++; g.life += x.life || 0; g.maxLife += x.maxLife || 0;
+        summonGroups.set(k, g);
+      }
+      const foeChips = [
+        ...baseFoes.map(x => `<span title="${esc(`${x.name} — ${fmt(x.life)} / ${fmt(x.maxLife)} PV${x.threat ? ` · ~${fmt(x.threat)} dégâts/tour` : ''}`)}">${monsterImg(x.template) ? `<img src="${monsterImg(x.template)}" alt="">` : ''}${esc(x.name)} <em class="foe-hp">${fmt(x.life)}/${fmt(x.maxLife)}</em>${x.threat ? ` <b>⚔ ${fmt(x.threat)}</b>` : ''}</span>`),
+        ...[...summonGroups.values()].map(g => `<span class="is-summon" title="${esc(`${g.count}× ${g.sample.name} (${fmt(g.life)} / ${fmt(g.maxLife)} PV au total)`)}">${monsterImg(g.sample.template) ? `<img src="${monsterImg(g.sample.template)}" alt="">` : ''}${esc(g.sample.name)}${g.count > 1 ? ` <b>×${g.count}</b>` : ''} <em class="foe-hp">${fmt(g.sample.life)}/${fmt(g.sample.maxLife)}</em></span>`),
+      ];
+      html += `<div class="think-foes">${foeChips.join('')}</div>`;
+    }
     if (!t) html += '<p class="muted" style="margin:0">Il réfléchit à son premier tour…</p>';
   } else {
     const i = s.intent;
@@ -1293,23 +1540,40 @@ function updateFeed(b) {
   for (const e of b.state?.events || []) b.liveEvents.set(e.id, e);
   if (b.liveEvents.size > 150) for (const id of [...b.liveEvents.keys()].slice(0, b.liveEvents.size - 150)) b.liveEvents.delete(id);
   const events = [...b.liveEvents.values()].sort((a, c) => a.id - c.id);
-  // Moves in a row (map changes, new destinations) are one line.
+  // Pair each combat start with its victory/defeat so past fight durations show clearly in the feed.
   const rows = [];
+  let lastCombatT = null;
   for (const e of events) {
+    if (e.kind === 'combat' && e.t) lastCombatT = e.t;
     const prev = rows[rows.length - 1], moving = e.kind === 'carte' || e.kind === 'trajet';
-    if (!moving) { rows.push(e); continue; }
+    if (!moving) {
+      if ((e.kind === 'victoire' || e.kind === 'defaite') && !e.durationMs && lastCombatT && e.t > lastCombatT) {
+        rows.push({...e, _durMs: e.t - lastCombatT});
+        lastCombatT = null;
+      } else {
+        if (e.kind === 'victoire' || e.kind === 'defaite') lastCombatT = null;
+        rows.push(e);
+      }
+      continue;
+    }
     const row = prev?.kind === 'move' ? prev : (rows.push({kind: 'move', id: e.id, t: e.t, maps: [], trip: null}), rows[rows.length - 1]);
     if (e.kind === 'carte') row.maps.push(e); else row.trip = e;
     row.t = e.t;
   }
+  const durTag = e => {
+    const ms = e.durationMs || e._durMs;
+    if (!ms || ms < 1000) return '';
+    const cls = ms >= 600_000 ? ' is-stalled' : ms >= 300_000 ? ' is-long' : '';
+    return ` <span class="ev-dur${cls}">${esc(fmtFightDuration(ms, ms >= 60_000))}</span>`;
+  };
   const items = list => (list || []).map(it => `<span class="ev-item" title="${esc(it.name || '')}${it.qty > 1 ? ` ×${it.qty}` : ''}">${itemIcon(it.template) ? `<img src="${itemIcon(it.template)}" alt="">` : '<span class="ms">inventory_2</span>'}${it.qty > 1 ? `<b>${fmt(it.qty)}</b>` : ''}</span>`).join('');
   const mobs = list => (list || []).map(m => `<span class="ev-mob" title="${esc(m.name)} ${m.level || ''}">${monsterImg(m.template) ? `<img src="${monsterImg(m.template)}" alt="">` : esc((m.name || '?').slice(0, 1))}</span>`).join('');
   const render = e => {
     const r = {
       combat: () => ['swords', 'act', `Combat contre ${esc(e.monsters.map(m => `${m.name}${m.level ? ` ${m.level}` : ''}`).join(', '))}`, `<div class="ev-row">${mobs(e.monsters)}</div>`],
-      victoire: () => ['emoji_events', 'win', `Victoire en ${e.turns} tour(s) : +${fmt(e.xp)} XP, +${fmt(e.kamas)} kamas${e.count ? `, ${fmt(e.count)} objet(s)` : ''}`, e.items?.length ? `<div class="ev-row">${items(e.items)}</div>` : ''],
-      defaite: () => ['heart_broken', 'bad', `Défaite en ${e.turns} tour(s)`, ''],
-      niveau: () => ['star', 'win', `Niveau ${e.level} !`, ''],
+      victoire: () => ['emoji_events', 'win', `Victoire en ${e.turns} tour(s)${durTag(e)} : +${fmt(e.xp)} XP, +${fmt(e.kamas)} kamas${e.count ? `, ${fmt(e.count)} objet(s)` : ''}`, e.items?.length ? `<div class="ev-row">${items(e.items)}</div>` : ''],
+      defaite: () => ['heart_broken', 'bad', `Défaite en ${e.turns} tour(s)${durTag(e)}`, ''],
+      niveau: () => [e.level ? 'star' : 'auto_awesome', 'win', e.level ? `Niveau ${e.level} !` : esc(e.text || 'Passage de niveau !'), ''],
       caracs: () => ['fitness_center', '', `Caractéristiques : ${esc(e.text)}`, ''],
       sorts: () => ['auto_fix_high', '', `Sorts améliorés : ${esc(e.text)}`, ''],
       equipement: () => ['shield', '', `Équipement : ${esc(e.items.map(i => `${i.name}${i.gain ? ` (+${i.gain} %)` : ''}`).join(', '))}`, `<div class="ev-row">${items(e.items)}</div>`],
@@ -2112,33 +2376,60 @@ async function updateFight(b) {
     wrap.innerHTML = `<div class="grid-2">
       <div class="panel mapbox"><div class="maphead"><b>Combat</b><span class="muted" id="fight-sub"></span></div><div id="fight-svg"></div>
         <div class="legend"><span><i style="background:var(--team0)"></i>équipe du bot</span><span><i style="background:var(--team1)"></i>ennemis</span><span>anneau : points de vie</span></div></div>
-      <div class="tab"><div class="panel card"><h3>Combattants</h3><div class="fighters" id="fighters"></div></div>
-        <div class="panel card"><h3>Actions</h3><div class="feed" id="feed"></div></div></div></div>`;
+      <div class="tab"><div class="panel card"><h3>Combattants <span class="muted" id="fighters-meta"></span></h3><div class="fighters" id="fighters"></div></div>
+        <div class="panel card"><h3>Actions <span class="muted" id="fight-feed-meta"></span></h3><div class="feed" id="feed"></div></div></div></div>`;
     store.drawn = {fightWrap: 'fight'};
   }
+  const fi = fightInfo(b);
   const map = s.map && await getMap(s.map.id);
   const curHost = $('#fight-svg');
   if (!map || current() !== b || !curHost) return;
   const placing = !f.started && f.places;
-  const turnOf = f.fighters.find(x => x.id === f.current);
+  const turnOf = fi?.turnOf || f.fighters.find(x => x.id === f.current);
   const STYLE = {offensif: 'offensif', prudent: 'prudent', distance: 'à distance'};
-  $('#fight-sub').textContent = placing ? 'placement' : `tour ${f.turn}${turnOf ? ` · au tour de ${turnOf.me ? 'du bot' : turnOf.name}` : ''}${f.style ? ` · style ${STYLE[f.style] || f.style}` : ''}`;
+  const turnText = turnOf ? (turnOf.me ? ' · au tour du bot' : ` · au tour de ${turnOf.name}`) : '';
+  $('#fight-sub').textContent = placing
+    ? `placement${fi ? ` · ${fi.durText}` : ''}`
+    : `tour ${f.turn}${fi ? ` · ${fi.durText}` : ''}${turnText}${f.style ? ` · style ${STYLE[f.style] || f.style}` : ''}`;
   const over = ensureSvg(curHost, map, `${map.id}:fight:${placing ? 'p' : 'g'}`, cellsLayer(map, {fight: true, places: placing ? f.places : null}));
   over.innerHTML = fightTokens(map, f);
   setFx(curHost, map, f);
   const mine = f.myTeam;
-  const fighters = [...f.fighters].sort((a, c) => (a.team === mine ? 0 : 1) - (c.team === mine ? 0 : 1) || a.dead - c.dead);
-  $('#fighters').innerHTML = fighters.map(x => {
+  const aliveFighters = [...f.fighters].filter(x => !x.dead).sort((a, c) => (a.team === mine ? 0 : 1) - (c.team === mine ? 0 : 1) || (a.summon - c.summon) || (c.maxLife || 0) - (a.maxLife || 0));
+  const deadFighters = [...f.fighters].filter(x => x.dead);
+  const fMeta = $('#fighters-meta');
+  if (fMeta) fMeta.textContent = `${aliveFighters.length} vivant${aliveFighters.length > 1 ? 's' : ''}${deadFighters.length ? ` · ${deadFighters.length} vaincu${deadFighters.length > 1 ? 's' : ''}` : ''}`;
+  const renderFighter = x => {
     const [cls, sex] = x.me ? classOf(s.gfx, s) : [null, 0];
     const img = x.me ? classIcon(cls, sex) : x.classId ? classIcon(x.classId, x.sex) : monsterImg(x.template);
-    return `<div class="fighter${f.current === x.id ? ' turn' : ''}${x.dead ? ' dead' : ''}">
+    const showSummonTag = x.summon && !/\(invocation\)/i.test(x.name || '');
+    const lvl = x.level || (!x.me && !x.classId && !x.summon ? fi?.levelByTpl?.get(x.template) : null);
+    const hpText = x.maxLife ? `${fmt(x.life)} / ${fmt(x.maxLife)}` : fmt(x.life);
+    const hpTitle = x.maxLife ? `${fmt(x.life)} / ${fmt(x.maxLife)} PV (${Math.round(lifePct(x.life, x.maxLife))} %)` : 'points de vie';
+    const isTurn = f.current === x.id && !x.dead;
+    const teamIdx = x.team === mine ? 0 : 1;
+    return `<div class="fighter fteam-${teamIdx}${isTurn ? ' turn' : ''}${x.dead ? ' dead' : ''}">
       ${img ? `<img src="${img}" alt="">` : '<span class="avatar" style="width:38px;height:38px"><span class="ms">person</span></span>'}
-      <div style="min-width:0"><div class="fname team-${x.team === mine ? 0 : 1}">${x.me ? '★ ' : ''}${esc(x.name)}${x.summon ? ' <span class="muted">(invocation)</span>' : ''}</div>
-        <div class="bar"><i style="width:${lifePct(x.life, x.maxLife)}%"></i></div></div>
-      <div class="pts">${x.dead ? '<span>vaincu</span>' : `${x.threat ? `<span class="threat" title="dégâts qu'il peut faire en un tour (ses sorts, ses PA)">⚔ ${fmt(x.threat)}</span>` : ''}<span title="points de vie">${fmt(x.life)}</span><span title="points d'action">${x.ap} PA</span><span title="points de mouvement">${x.mp} PM</span>`}</div>
+      <div style="min-width:0"><div class="fname team-${teamIdx}"><span>${x.me ? '★ ' : ''}${esc(x.name)}${lvl ? ` <span class="muted">niv. ${lvl}</span>` : ''}${showSummonTag ? ' <span class="muted">(invocation)</span>' : ''}</span>${isTurn ? '<span class="turn-tag">Tour</span>' : ''}</div>
+        <div class="bar"><i class="${hpClass(x.life, x.maxLife)}" style="width:${lifePct(x.life, x.maxLife)}%"></i></div></div>
+      <div class="pts">${x.dead ? '<span class="pt-dead">vaincu</span>' : `${x.threat ? `<span class="threat" title="dégâts qu'il peut faire en un tour (ses sorts, ses PA)">⚔ ${fmt(x.threat)}</span>` : ''}<span class="pt-hp" title="${esc(hpTitle)}">${hpText}</span><span class="pt-ap" title="points d'action">${x.ap} PA</span><span class="pt-mp" title="points de mouvement">${x.mp} PM</span>`}</div>
     </div>`;
-  }).join('');
-  $('#feed').innerHTML = f.feed.slice().reverse().map(l => `<div>${esc(l)}</div>`).join('') || '<p class="muted" style="margin:0">Placement…</p>';
+  };
+  let deadHtml = '';
+  if (deadFighters.length) {
+    const deadCounts = new Map();
+    for (const d of deadFighters) deadCounts.set(d.name || `#${d.id}`, (deadCounts.get(d.name || `#${d.id}`) || 0) + 1);
+    const summaryList = [...deadCounts.entries()].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(', ');
+    const wasOpen = $('#fighters .dead-fighters')?.open;
+    deadHtml = `<details class="dead-fighters"${wasOpen ? ' open' : ''}><summary><span class="ms">skull</span><b>${deadFighters.length} vaincu${deadFighters.length > 1 ? 's' : ''}</b> <span class="muted">${esc(summaryList)}</span><span class="ms dead-chev">expand_more</span></summary><div class="dead-fighters-list">${deadFighters.map(renderFighter).join('')}</div></details>`;
+  }
+  $('#fighters').innerHTML = aliveFighters.map(renderFighter).join('') + deadHtml;
+  const groupedFeed = (fi?.feedGrouped || collapseRepeats(f.feed || [])).slice().reverse();
+  const ffMeta = $('#fight-feed-meta');
+  if (ffMeta) ffMeta.textContent = f.feed?.length ? `${f.feed.length} action${f.feed.length > 1 ? 's' : ''}` : '';
+  $('#feed').innerHTML = groupedFeed.length
+    ? groupedFeed.map(g => `<div${g.count > 1 ? ' class="is-repeat"' : ''}><span>${esc(g.text)}</span>${g.count > 1 ? `<span class="repeat-badge">×${g.count}</span>` : ''}</div>`).join('')
+    : '<p class="muted" style="margin:0">Placement…</p>';
 }
 
 // --- Crafting (Atelier tab) -----------------------------------------------------------------------------------------------
@@ -3401,7 +3692,7 @@ function logClass(t) {
 function matchesLogFilter(l) {
   const t = String(l?.text || '');
   const f = store.logFilter || 'all';
-  if (f === 'combat' && !/(Victoire|Défaite|J'attaque|combat|Tour \d+|lance |mort)/i.test(t)) return false;
+  if (f === 'combat' && !/(Victoire|Défaite|J'attaque|Le combat|combat|Tour \d+|est vaincu|sur moi\.|sur .+\.$|coup critique|Échec critique|Tacle\s*:|Défi |Placement\s*:|lance |mort)/i.test(t)) return false;
   if (f === 'error' && logClass(t) !== 'bad') return false;
   if (f === 'hdv' && !/(HDV|vente|vendu|annonce|banque|kamas)/i.test(t)) return false;
   if (f === 'move' && !/(Je pars|En route|Le passage|Carte |zaap|arrivée)/i.test(t)) return false;
@@ -3409,19 +3700,40 @@ function matchesLogFilter(l) {
   if (q && !t.toLowerCase().includes(q)) return false;
   return true;
 }
-function updateLogCount(shown, total) {
+function updateLogCount(shown, total, groups = null) {
   const el = $('#log-count');
   if (!el) return;
-  el.textContent = shown === total ? `${total} ligne${total > 1 ? 's' : ''}` : `${shown} / ${total}`;
+  const base = shown === total ? `${total} ligne${total > 1 ? 's' : ''}` : `${shown} / ${total}`;
+  el.textContent = groups !== null && groups < shown ? `${base} (${groups} regroupées)` : base;
 }
-const logLine = l => `<div class="${logClass(l.text)}"><time>${clock(l.time)}</time>${esc(l.text)}</div>`;
+const logLine = l => `<div class="${logClass(l.text)}" data-raw="${esc(l.text)}" data-first="${l.time}" data-count="1"><time>${clock(l.time)}</time><span class="log-txt">${esc(l.text)}</span></div>`;
+function groupLogRows(list) {
+  const out = [];
+  for (const l of list) {
+    const prev = out[out.length - 1];
+    if (prev && prev.text === l.text) {
+      prev.lastTime = l.time;
+      prev.count++;
+    } else {
+      out.push({text: l.text, firstTime: l.time, lastTime: l.time, count: 1});
+    }
+  }
+  return out;
+}
+const groupedLogLine = g => `<div class="${logClass(g.text)}${g.count > 1 ? ' log-grouped' : ''}" data-raw="${esc(g.text)}" data-first="${g.firstTime}" data-count="${g.count}"><time>${g.count > 1 ? `${clock(g.firstTime)}→${clock(g.lastTime)}` : clock(g.firstTime)}</time><span class="log-txt">${esc(g.text)}</span>${g.count > 1 ? ` <span class="repeat-badge">×${g.count}</span>` : ''}</div>`;
 function renderLogList() {
   const log = $('#log');
   if (!log) return;
   const all = current()?.logs || [];
   const filtered = all.filter(matchesLogFilter);
-  updateLogCount(filtered.length, all.length);
-  log.innerHTML = filtered.length ? filtered.map(logLine).join('') : '<p class="muted" style="margin:6px">Aucune ligne ne correspond au filtre.</p>';
+  if (store.logGroup) {
+    const grouped = groupLogRows(filtered);
+    updateLogCount(filtered.length, all.length, grouped.length);
+    log.innerHTML = grouped.length ? grouped.map(groupedLogLine).join('') : '<p class="muted" style="margin:6px">Aucune ligne ne correspond au filtre.</p>';
+  } else {
+    updateLogCount(filtered.length, all.length);
+    log.innerHTML = filtered.length ? filtered.map(logLine).join('') : '<p class="muted" style="margin:6px">Aucune ligne ne correspond au filtre.</p>';
+  }
   log.scrollTop = log.scrollHeight;
   const btn = $('#log-bottom');
   if (btn) btn.hidden = true;
@@ -3430,16 +3742,30 @@ function appendLog(line) {
   const log = $('#log');
   if (!log) return;
   const all = current()?.logs || [];
+  const filteredCount = all.filter(matchesLogFilter).length;
   if (!matchesLogFilter(line)) {
-    updateLogCount(log.querySelectorAll(':scope > div').length, all.length);
+    updateLogCount(filteredCount, all.length, store.logGroup ? log.querySelectorAll(':scope > div').length : null);
     return;
   }
   const empty = log.querySelector(':scope > p.muted');
   if (empty) empty.remove();
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
-  log.insertAdjacentHTML('beforeend', logLine(line));
-  while (log.children.length > 500) log.firstChild.remove();
-  updateLogCount(log.querySelectorAll(':scope > div').length, all.length);
+  const lastEl = store.logGroup ? log.lastElementChild : null;
+  if (lastEl && lastEl.tagName === 'DIV' && lastEl.dataset.raw === line.text) {
+    const count = (Number(lastEl.dataset.count) || 1) + 1;
+    const firstTime = Number(lastEl.dataset.first) || line.time;
+    lastEl.dataset.count = String(count);
+    lastEl.classList.add('log-grouped');
+    const timeEl = lastEl.querySelector('time');
+    if (timeEl) timeEl.textContent = `${clock(firstTime)}→${clock(line.time)}`;
+    let badge = lastEl.querySelector('.repeat-badge');
+    if (!badge) { badge = document.createElement('span'); badge.className = 'repeat-badge'; lastEl.append(' ', badge); }
+    badge.textContent = `×${count}`;
+  } else {
+    log.insertAdjacentHTML('beforeend', logLine(line));
+    while (log.children.length > 500) log.firstChild.remove();
+  }
+  updateLogCount(filteredCount, all.length, store.logGroup ? log.querySelectorAll(':scope > div').length : null);
   if (atBottom) {
     log.scrollTop = log.scrollHeight;
     const btn = $('#log-bottom');
@@ -3456,17 +3782,26 @@ function updateTiles(b) {
   const sum = b.state?.summary;
   if (!el || !sum) { if (el) el.innerHTML = '<p class="muted">En attente des premières données…</p>'; return; }
   const ms = (b.meta.ended || Date.now()) - sum.started, hours = Math.max(ms / 3600000, 1 / 60);
-  const tile = (icon, k, v, s = '') => `<div class="tile"><div class="k"><span class="ms" style="font-size:17px">${icon}</span>${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  const tile = (icon, k, v, s = '', cls = '') => `<div class="tile${cls ? ` ${cls}` : ''}"><div class="k"><span class="ms" style="font-size:17px">${icon}</span>${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  const fi = b.meta.running && b.state?.fight ? fightInfo(b) : null;
+  const fightTile = fi ? tile(
+    fi.severity === 'stalled' ? 'warning' : fi.severity === 'long' ? 'schedule' : 'swords',
+    'Combat en cours',
+    esc(fi.f.started ? `T${fi.turn} · ${fi.durCompact}` : `Plac. · ${fi.durCompact}`),
+    esc(`${fi.foeLabel}${fi.aliveSummons.length ? ` (${fi.aliveSummons.length} invoc.)` : ''}${fi.secPerTurn ? ` · ~${fi.secPerTurn} s/tour` : ''}`),
+    fi.severity !== 'normal' ? `tile-${fi.severity}` : ''
+  ) : '';
   el.innerHTML = [
-    tile('swords', 'Combats', fmt(sum.fights), `${fmt(sum.wins)} victoire(s), ${fmt(sum.losses)} défaite(s)`),
-    tile('trending_up', 'XP gagnée', fmt(sum.xp), `${fmt(sum.xp / hours)} / heure`),
-    tile('payments', 'Kamas gagnés', fmt(sum.kamas), `${fmt(sum.kamas / hours)} / heure`),
-    tile('inventory_2', 'Objets ramassés', fmt(sum.items), `${fmt(sum.items / hours)} / heure`),
-    tile('map', 'Cartes visitées', fmt(sum.maps), ''),
-    tile('sell', 'Mis en vente', fmt(sum.listed || 0), 'lot(s) à l\'hôtel de vente'),
-    tile('savings', 'Ventes HDV', kamas(sum.sold || 0), `${fmt((sum.sold || 0) / hours)} / heure`),
-    tile('schedule', 'Durée', duration(ms), b.meta.running ? 'en cours' : 'terminée'),
-  ].join('') + xpCurve(b);
+    fightTile,
+    tile('swords', 'Combats', fmt(sum.fights), `${fmt(sum.wins)} victoire(s), ${fmt(sum.losses)} défaite(s)`, 'tile-combat'),
+    tile('trending_up', 'XP gagnée', fmt(sum.xp), `${fmt(sum.xp / hours)} / heure`, 'tile-xp'),
+    tile('payments', 'Kamas gagnés', fmt(sum.kamas), `${fmt(sum.kamas / hours)} / heure`, 'tile-gold'),
+    tile('inventory_2', 'Objets ramassés', fmt(sum.items), `${fmt(sum.items / hours)} / heure`, 'tile-bag'),
+    tile('map', 'Cartes visitées', fmt(sum.maps), '', 'tile-map'),
+    tile('sell', 'Mis en vente', fmt(sum.listed || 0), 'lot(s) à l\'hôtel de vente', 'tile-hdv'),
+    tile('savings', 'Ventes HDV', kamas(sum.sold || 0), `${fmt((sum.sold || 0) / hours)} / heure`, 'tile-gold'),
+    tile('schedule', 'Durée', duration(ms), b.meta.running ? 'en cours' : 'terminée', 'tile-time'),
+  ].filter(Boolean).join('') + xpCurve(b);
 }
 /** XP gained during this session, as seen by this page (points collected from the live updates). */
 function xpCurve(b) {

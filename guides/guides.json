@@ -158,5 +158,37 @@
     "chapeau": "As ogrinas abrem a loja, a roda da sorte e as apostas dos eventos. Eis como ganhá-las, gastá-las e trocá-las por kamas em Draco."
    }
   }
+ },
+ {
+  "slug": "bien-debuter-sur-draco",
+  "date": "2026-12-07T10:37:05+01:00",
+  "rubrique": "Débuter",
+  "plat": "2026-12-06-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "Bien débuter sur Draco : du compte à ton premier combat",
+    "chapeau": "Tu connais Dofus Retro, mais pas encore Draco ? Voici dans l'ordre comment créer ton compte, installer le launcher, trouver tes repères en jeu et connaître les 5 règles propres au serveur."
+   },
+   "en": {
+    "titre": "Getting started on Draco: from your account to your first fight",
+    "chapeau": "You know Dofus Retro but not Draco yet? Here is, in order, how to create your account, install the launcher, find your way around in game and learn the 5 rules that are specific to the server."
+   },
+   "es": {
+    "titre": "Empezar en Draco: de la cuenta a tu primer combate",
+    "chapeau": "¿Conoces Dofus Retro pero todavía no Draco? Aquí tienes, en orden, cómo crear tu cuenta, instalar el launcher, orientarte en el juego y conocer las 5 reglas propias del servidor."
+   },
+   "de": {
+    "titre": "Einstieg in Draco: vom Konto zu deinem ersten Kampf",
+    "chapeau": "Du kennst Dofus Retro, aber noch nicht Draco? Hier erfährst du der Reihe nach, wie du dein Konto erstellst, den Launcher installierst, dich im Spiel zurechtfindest und die 5 Regeln kennenlernst, die nur auf diesem Server gelten."
+   },
+   "it": {
+    "titre": "Iniziare su Draco: dall'account al tuo primo combattimento",
+    "chapeau": "Conosci Dofus Retro ma non ancora Draco? Ecco, in ordine, come creare il tuo account, installare il launcher, orientarti nel gioco e conoscere le 5 regole proprie del server."
+   },
+   "pt": {
+    "titre": "Começar em Draco: da conta ao teu primeiro combate",
+    "chapeau": "Conheces Dofus Retro mas ainda não Draco? Aqui tens, por ordem, como criar a tua conta, instalar o launcher, orientar-te no jogo e conhecer as 5 regras próprias do servidor."
+   }
+  }
  }
 ]
