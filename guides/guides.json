@@ -190,5 +190,37 @@
     "chapeau": "Conheces Dofus Retro mas ainda não Draco? Aqui tens, por ordem, como criar a tua conta, instalar o launcher, orientar-te no jogo e conhecer as 5 regras próprias do servidor."
    }
   }
+ },
+ {
+  "slug": "succes-et-classements",
+  "date": "2026-12-14T06:47:08+01:00",
+  "rubrique": "Progresser",
+  "plat": "2026-12-08-draco-1",
+  "textes": {
+   "fr": {
+    "titre": "Succès et classements : suivre ta progression sur Draco",
+    "chapeau": "Sur Draco, 668 succès rapportent des kamas à toute ton équipe, et les classements te montrent où tu en es face aux autres. Voici comment suivre les deux sans gaspiller tes 3 vies."
+   },
+   "en": {
+    "titre": "Achievements and rankings: track your progress on Draco",
+    "chapeau": "On Draco, 668 achievements pay out kamas to your whole team, and the rankings show where you stand against everyone else. Here is how to follow both without wasting your 3 lives."
+   },
+   "es": {
+    "titre": "Logros y clasificaciones: sigue tu progreso en Draco",
+    "chapeau": "En Draco, 668 logros dan kamas a todo tu equipo, y las clasificaciones te muestran dónde estás frente a los demás. Así puedes seguir ambos sin malgastar tus 3 vidas."
+   },
+   "de": {
+    "titre": "Erfolge und Ranglisten: verfolge deinen Fortschritt auf Draco",
+    "chapeau": "Auf Draco bringen 668 Erfolge deinem ganzen Team Kamas, und die Ranglisten zeigen dir, wo du im Vergleich zu den anderen stehst. So behältst du beides im Blick, ohne deine 3 Leben zu verschwenden."
+   },
+   "it": {
+    "titre": "Successi e classifiche: segui i tuoi progressi su Draco",
+    "chapeau": "Su Draco, 668 successi danno kamas a tutta la tua squadra, e le classifiche ti mostrano a che punto sei rispetto agli altri. Ecco come seguire entrambi senza sprecare le tue 3 vite."
+   },
+   "pt": {
+    "titre": "Conquistas e classificações: acompanha o teu progresso em Draco",
+    "chapeau": "Em Draco, 668 conquistas dão kamas a toda a tua equipa, e as classificações mostram-te onde estás em relação aos outros. Eis como acompanhar as duas sem desperdiçar as tuas 3 vidas."
+   }
+  }
  }
 ]
